@@ -1,6 +1,6 @@
 # Diary 目前方向
 
-更新日期：2026-11-26。這份文件只放現況，不累積完整對話。
+更新日期：2026-12-12。這份文件只放現況，不累積完整對話。
 [技術選擇](docs/tech-stack.md)｜[討論索引](docs/discussions/README.md)｜[第一個 change](openspec/changes/archive/2026-11-18-bootstrap-discord-bot/proposal.md)
 
 ## 已確認
@@ -43,6 +43,8 @@
 - `.scratch` 與其他舊文件是否另行清理。
 
 ## 下一步
+
+- 下次開發開始時，提醒使用者可以選用 `guide-me` 逐步實作，是否啟用由使用者決定。入口見 [AGENTS.md](AGENTS.md)。
 
 - `capture-diary-entry` 接下來是 Stage 4 的環境工具與操作文件。由使用者指定下一輪實作範圍，詳見 [tasks](openspec/changes/capture-diary-entry/tasks.md)。
 - 操作見 [Discord Bot 文件](docs/operations/discord-bot.md)，歷史與最新補記見 [討論索引](docs/discussions/README.md)。

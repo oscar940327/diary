@@ -29,3 +29,5 @@ Implement each change on a dedicated branch based on `main`, such as `change/<ch
 Follow the OpenSpec workflow in `docs/agents/development-workflow.md`. During apply, execute only the stages the user selected, use TDD for behavior changes, mark only verified tasks complete, and stop at the requested boundary. If no stage range was specified, clarify the range before implementation. Respect stage dependencies; do not silently include unselected stages. Run independent code review in a new session at the change's review stage before deployment acceptance. Existing authorization applies; do not ask again for already authorized actions.
 
 Follow the [review and stage reporting rules](docs/agents/development-workflow.md#review-and-acceptance) when reviewing changes, addressing findings, and reporting stage completion.
+
+At the start of the next development session, remind the user that [guide-me](https://github.com/raisiqueira/guide-me-skill) is available as an option. Use it only if the user chooses it.
