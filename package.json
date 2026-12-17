@@ -13,6 +13,8 @@
     "build:test": "wrangler deploy --dry-run --cwd environments/test --config wrangler.jsonc --outdir ../../dist/test",
     "build:production": "wrangler deploy --dry-run --cwd environments/production --config wrangler.jsonc --outdir ../../dist/production",
     "register:ping": "node --env-file-if-exists=.env.registration scripts/register-ping.ts",
+    "register:record": "node --env-file-if-exists=.env.registration scripts/register-ping.ts --command record",
+    "check:environments": "node scripts/check-environments.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit"

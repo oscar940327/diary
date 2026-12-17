@@ -1,9 +1,12 @@
+import packageInfo from '../package.json' with { type: 'json' };
+
 type Environment = 'test' | 'production';
+type Command = 'ping' | 'record';
 type RegistrationSummary = {
   environment: Environment;
   applicationId: string;
   guildId: string;
-  command: 'ping';
+  command: Command;
   dryRun: boolean;
 };
 
@@ -11,11 +14,12 @@ type RegistrationSummary = {
 class RegistrationError extends Error {}
 
 // 沒有預設環境；未知、缺漏或重複參數都停止處理。
-function parseArguments(args: string[]): { environment: Environment; dryRun: boolean } {
+function parseArguments(args: string[]): { environment: Environment; command: Command; dryRun: boolean } {
   let environment: Environment | undefined;
+  let command: Command | undefined;
   let dryRun = false;
   const argumentError = () => new RegistrationError(
-    '參數無效：請指定 --env test 或 --env production，可加 --dry-run。',
+    '參數無效：請指定 --env test 或 --env production，可加 --command ping 或 record 及 --dry-run。',
   );
 
   for (let index = 0; index < args.length; index++) {
@@ -23,6 +27,10 @@ function parseArguments(args: string[]): { environment: Environment; dryRun: boo
       const value = args[++index];
       if (value !== 'test' && value !== 'production') throw argumentError();
       environment = value;
+    } else if (args[index] === '--command' && command === undefined) {
+      const value = args[++index];
+      if (value !== 'ping' && value !== 'record') throw argumentError();
+      command = value;
     } else if (args[index] === '--dry-run' && !dryRun) {
       dryRun = true;
     } else {
@@ -30,7 +38,7 @@ function parseArguments(args: string[]): { environment: Environment; dryRun: boo
     }
   }
   if (environment === undefined) throw argumentError();
-  return { environment, dryRun };
+  return { environment, command: command ?? 'ping', dryRun };
 }
 
 // 只讀選定環境的設定，不回退到通用名稱或另一個環境。
@@ -59,9 +67,9 @@ export async function runRegistration(
   args: string[],
   env: Record<string, string | undefined>,
 ): Promise<RegistrationSummary> {
-  const { environment, dryRun } = parseArguments(args);
+  const { environment, command, dryRun } = parseArguments(args);
   const { applicationId, guildId, token } = registrationSettings(environment, env);
-  const summary: RegistrationSummary = { environment, applicationId, guildId, command: 'ping', dryRun };
+  const summary: RegistrationSummary = { environment, applicationId, guildId, command, dryRun };
   if (dryRun) return summary;
 
   let response: Response;
@@ -71,8 +79,11 @@ export async function runRegistration(
       `https://discord.com/api/v10/applications/${applicationId}/guilds/${guildId}/commands`,
       {
         method: 'POST', redirect: 'error',
-        headers: { Authorization: `Bot ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'ping', type: 1, description: '確認 Diary 後端連通' }),
+        headers: {
+          Authorization: `Bot ${token}`, 'Content-Type': 'application/json',
+          'User-Agent': `DiscordBot (https://github.com/oscar940327/diary, ${packageInfo.version})`,
+        },
+        body: JSON.stringify({ name: command, type: 1, description: command === 'record' ? '記錄一筆私人日記' : '確認 Diary 後端連通' }),
       },
     );
   } catch {

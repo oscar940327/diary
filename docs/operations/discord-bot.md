@@ -1,36 +1,52 @@
 # Discord Bot 操作說明
 
-本文件對應 `bootstrap-discord-bot`。Stage 4 只驗收本機工具；Stage 5 完整獨立審查通過後，才依 Stage 6 授權操作真實環境。
-技術選擇見 [技術文件](../tech-stack.md)，工作進度見 [tasks](../../openspec/changes/archive/2026-11-18-bootstrap-discord-bot/tasks.md)。
-2026-11-05 使用者已確認兩環境部署、測試與 Stage 6 完成；當時未同步的討論與驗收明細已於 2026-11-09 補回。原始完成依據、完整部署版本與人工未測限制均保留於 [驗收紀錄](../../openspec/changes/archive/2026-11-18-bootstrap-discord-bot/acceptance.md)。以下部署步驟供日後操作參考，不表示現在需要重做。
+目前對應 `capture-diary-entry`。Stage 4 只驗收本機；完整 Change Review 在 Stage 5，通過後才依 Stage 6 的對應授權操作雲端。
+進度見 [tasks](../../openspec/changes/capture-diary-entry/tasks.md)，技術選擇見 [技術文件](../tech-stack.md)。
+先前 `bootstrap-discord-bot` 兩環境已部署；歷史版本、驗收與未測限制保留於 [歸檔紀錄](../../openspec/changes/archive/2026-11-18-bootstrap-discord-bot/acceptance.md)，不代表日記功能已上線。
 
 ## 本機安裝與檢查
 
 使用 Node.js 24，在專案根目錄執行：
 
 ```bash
-npm ci
+npm ci --no-audit --no-fund
+npm run check:environments -- --examples
+npx wrangler d1 migrations apply diary-local --local --config wrangler.jsonc
 npm run typecheck
 npm test
 npm run build:test
 npm run build:production
 ```
 
-`npm ci` 只安裝 lockfile 中的依賴。後四個指令不需要 Discord／Cloudflare 真實憑證，不會建立遠端資源。
-`build:*` 都固定帶 `--dry-run`，輸出至 `dist/test`、`dist/production`，不會部署。
-尚未設定真實雲端資源時，打包顯示 `No bindings found` 是預期結果；實際 Worker 設定留到 Stage 6 配置。
-測試分為 `workers` 與 `tools`；可用 `npm test -- --project tools` 只驗證操作工具。
+安裝只使用 lockfile 固定版本；可能需要網路下載套件。其餘檢查不需要真實 Discord／Cloudflare 憑證，不建立遠端資源。
+migration 固定帶 `--local`，只建立本機 SQLite 表；首次執行同意套用即可，重跑應沒有待套用 migration。
+測試使用真實本機 D1、測試用簽署金鑰及攔截的 Discord HTTP，工具測試可單跑 `npm test -- --project tools`。
+`build:*` 固定帶 `--dry-run`，產物在 `dist/test`、`dist/production`；兩組各有 DB binding，不能出現真實 token 或日記原文。
 
-## 啟動本機入口
+若 Windows 限制全域 Wrangler 設定／記錄目錄，可先在同一個 PowerShell 指定專用暫存位置，再重跑上述檢查：
 
-只在檔案不存在時複製範例，保留自己已有的設定：
+```powershell
+$env:WRANGLER_LOG_PATH = Join-Path $env:TEMP 'diary-wrangler-logs'
+$env:XDG_CONFIG_HOME = Join-Path $env:TEMP 'diary-local-check-config'
+```
 
-```bash
-cp -n .dev.vars.example .dev.vars
+### 本機啟動與 migrations
+
+只在目標檔不存在時複製範例，保留自己的設定。PowerShell：
+
+```powershell
+if (!(Test-Path .dev.vars)) { Copy-Item .dev.vars.example .dev.vars }
+if (!(Test-Path .env.registration)) { Copy-Item .env.registration.example .env.registration }
+foreach ($target in @('test', 'production')) {
+  $file = "environments/$target/.dev.vars"
+  if (!(Test-Path $file)) { Copy-Item "$file.example" $file }
+}
+npm run check:environments
 npm run dev
 ```
 
-範例的金鑰與 ID 全是佔位值。依終端機顯示的網址另開終端機測試，預設是 `http://localhost:8787`：
+範例全是假值，不能讓真實 Discord 成功連線；有效簽章流程由自動測試驗證。
+對終端機顯示的本機網址測試：
 
 ```bash
 curl -i http://localhost:8787/
@@ -38,119 +54,214 @@ curl -i http://localhost:8787/interactions
 curl -i -X POST http://localhost:8787/interactions -H 'Content-Type: application/json' -d '{"type":1}'
 ```
 
-預期依序為 404、405、401；POST 的 401 是因為沒有簽章。未複製設定或設定無效時，POST 預期為 503。
-有效 PING 需要配對金鑰與已簽署本文；自動測試已提供這個情境。瀏覽器打開首頁不會出現網站。
+預期依序 404、405、401；設定缺值或無效則 POST 回 503。首頁不會有網頁。
 
-## 環境與設定各放哪裡
-
-| 用途 | Wrangler 設定 | 本機設定檔 | 本機啟動 |
-| --- | --- | --- | --- |
-| 本機開發 | 根目錄 `wrangler.jsonc` | 根目錄 `.dev.vars` | `npm run dev` |
-| 測試 Bot | `environments/test/wrangler.jsonc` | 同目錄 `.dev.vars` | `npm run dev:test` |
-| 正式 Bot | `environments/production/wrangler.jsonc` | 同目錄 `.dev.vars` | `npm run dev:production` |
-
-測試與正式分別命名為 `diary-test`、`diary-production`。名稱仍可在建立真實資源前調整，但必須各自獨立並記錄。
-Wrangler 從所選設定檔的目錄讀取 `.dev.vars`；兩組不共用目錄，也不從根目錄或另一組補值。
-不要另建共用 `.env` 或設定 `CLOUDFLARE_INCLUDE_PROCESS_ENV=true`，以免本機工具載入額外的全域設定。
-
-| 設定 | 用途 | 放置方式 |
-| --- | --- | --- |
-| `DISCORD_PUBLIC_KEY` | 驗證該應用程式的 Ed25519 簽章，並非秘密私鑰 | 各組本機 `.dev.vars`／雲端 Worker 設定 |
-| `DISCORD_APPLICATION_ID` | 確認請求屬於該應用程式 | 同上；字串形式的數字 ID |
-| `DISCORD_OWNER_ID` | 允許的 Discord 帳號 | 同上；不使用暱稱或角色 |
-| `DISCORD_GUILD_ID` | 允許的私人伺服器 | 同上；可與另一環境相同 |
-| `DISCORD_TEST_*`、`DISCORD_PRODUCTION_*` | 各組註冊用的 `APPLICATION_ID`、`GUILD_ID`、`BOT_TOKEN` | 根目錄 `.env.registration`，只給 Node.js 工具讀取 |
-| Cloudflare 部署憑證 | 未來操作 Worker | 操作者的登入環境／秘密管理工具，不放進 repo |
-
-Worker 不需要 Bot token；註冊工具不需要公開金鑰。測試／正式應用程式、公開金鑰及 token 各自獨立，帳號與私人伺服器可以共用。
-範例只放佔位值。實際設定檔均已忽略，請勿將真實設定填回 `.example` 檔或提交憑證。
-本機 `.dev.vars` 不會自動成為已部署 Worker 的設定，雲端設定須於 Stage 6 另行配置。
-
-## 註冊工具的本機 dry run
+要啟動特定環境的本機模擬，先套用該組的本機 migration：
 
 ```bash
-cp -n .env.registration.example .env.registration
-npm run register:ping -- --env test --dry-run
-npm run register:ping -- --env production --dry-run
+npx wrangler d1 migrations apply diary-test --local --config environments/test/wrangler.jsonc
+npm run dev:test
+npx wrangler d1 migrations apply diary-production --local --config environments/production/wrangler.jsonc
+npm run dev:production
 ```
 
-範例值足以執行 dry run。輸出只包含環境、應用程式 ID、伺服器 ID、指令名稱與 `dryRun: true`，不包含 token，也不發 HTTP 請求。
-`--env` 必填，只接受 `test` 或 `production`；缺值、未知參數或設定錯誤會以非零狀態停止，不預設正式環境。
-只讀取選定環境的前綴，不回退到通用 `DISCORD_BOT_TOKEN` 或另一個環境；兩組同時設定時，也拒絕共用應用程式 ID 或 token。
+這些是兩次分開的本機操作；不要把兩個 dev 當成前後依序自動執行的單一指令。
+兩個設定檔的 `migrations_dir` 都指向根目錄 `migrations/`。目前只有新增型 `0001_create_diary_entries.sql`。
 
-先確認這裡顯示的應用程式／伺服器與對應 Worker 一致。真實註冊才移除 `--dry-run`，這屬於後面的 Stage 6 操作。
-工具只 POST 單一 guild command；Discord 會建立或更新同名 `/ping`，不註冊全域指令、不整批覆寫其他指令，也不在 Worker 啟動時執行。
-HTTP 失敗只顯示狀態碼，網路錯誤只顯示通用訊息，不輸出 Discord 回傳本文、token 或例外堆疊；失敗後先確認設定再人工重試。
+## 環境與秘密放哪裡
 
-## Stage 6：接上真實測試環境
+| 用途 | Wrangler 設定 | 本機設定檔 | 資料庫 |
+| --- | --- | --- | --- |
+| 本機開發 | 根目錄 `wrangler.jsonc` | 根目錄 `.dev.vars` | diary-local |
+| 測試 Bot | `environments/test/wrangler.jsonc` | 同目錄 `.dev.vars` | diary-test |
+| 正式 Bot | `environments/production/wrangler.jsonc` | 同目錄 `.dev.vars` | diary-production |
 
-以下操作會改動外部服務。前置條件是 Stage 5 通過，且已有對應測試環境授權；Stage 4 不執行。
+兩組 Worker、D1 ID／名稱、Bot application、公開金鑰、token、日記頻道各自獨立；擁有者與私人 guild 可以共用。
+設定中的 D1 UUID 是不同的假值，`remote: false` 防止本機開發使用遠端 binding；它不會禁止另行執行部署或 `--remote`，操作時仍須核對授權及目標。
+真實 D1 尚未在本 change 建立；Stage 6 核對真實名稱／ID 後才替換，不拿假 ID 部署。
 
-1. 核對當時 Cloudflare 免費額度與帳號限制，不升級付費、不建立 D1、自訂網域或自動部署。先記錄版本、兩組應用程式 ID、伺服器與 Worker 名稱；不要記錄 token。
-2. 在 Discord Developer Portal 建立兩組獨立應用程式，分別取得各自的 Application ID、Public Key 與 Bot token。只安裝到自己的私人伺服器，授權 `applications.commands`；本次無需 Administrator、Message Content intent 或讀取歷史訊息權限。純指令不要求額外的 `bot` 安裝 scope；之後日記頻道發送另行規劃。
-3. 複製兩組 `environments/*/.dev.vars.example` 為同目錄 `.dev.vars`，填入對應真實設定；將兩組註冊設定填入 `.env.registration`。註冊用 Application ID／Guild ID 必須與對應 Worker 一致，兩組 token 不得共用。
-4. 先跑測試註冊 dry run 並核對目標，再安裝測試應用程式到指定伺服器，設定測試 Worker。以下命令只選測試設定：
+| 設定 | 用途與位置 |
+| --- | --- |
+| DISCORD_PUBLIC_KEY | 驗證簽章的公開金鑰；各組 Worker 設定，不是私鑰 |
+| DISCORD_APPLICATION_ID | 核對請求屬於哪個 Bot；各組 Worker 設定 |
+| DISCORD_OWNER_ID、DISCORD_GUILD_ID | 限定本人與指定 guild；各組 Worker 設定 |
+| DISCORD_DIARY_CHANNEL_ID | 只向這個私人文字頻道顯示；各組 Worker 設定 |
+| DISCORD_BOT_TOKEN | 日記發訊才需要的秘密；本機放各組 `.dev.vars`，雲端放對應 Worker secret |
+| DB | Wrangler 的 D1 binding，不是 token；各組對應自己的資料庫 |
+| DISCORD_TEST_*、DISCORD_PRODUCTION_* | 註冊用 APPLICATION_ID／GUILD_ID／BOT_TOKEN；根目錄 `.env.registration`，只供 Node 工具 |
+| Cloudflare 憑證 | 操作者的登入／秘密管理環境，不放進 repo |
+
+同一環境的 Worker token 與註冊 token 應屬於同一個 Bot；兩個環境不能共用 token。
+`/ping` 和協定 PING 不需要 DB、日記頻道或 Bot token；日記設定缺少時只停止日記操作。
+Wrangler 只讀選定目錄的 `.dev.vars`，不從根目錄或另一組補值。不要另外加入共用 `.env` 或啟用 `CLOUDFLARE_INCLUDE_PROCESS_ENV=true`。
+`.dev.vars`、`.env.registration`、本機 DB 與打包產物都忽略；範例只能放假值，本機秘密也不會自動上傳至 Worker。
+
+### 核對兩組目標
+
+```bash
+npm run check:environments -- --examples
+npm run check:environments
+```
+
+第一行只讀追蹤的假值範例；第二行只讀各組實際 `.dev.vars` 與 `.env.registration`，檔案不存在就停止，不回退到範例或 process env。
+工具核對缺值、格式、兩組共用目標及 Worker／註冊設定不一致，輸出 Worker、application、guild、D1 與頻道 ID，不輸出 token。
+這是本機設定檢查；不驗證雲端 secret、token 真實身分、資料庫是否存在或頻道誰能閱讀，Stage 6 仍需核對。
+
+## 單一指令註冊與 dry run
+
+先按前述方式準備假值 `.env.registration`，再執行：
 
 ```bash
 npm run register:ping -- --env test --dry-run
+npm run register:ping -- --env production --dry-run
+npm run register:record -- --env test --dry-run
+npm run register:record -- --env production --dry-run
+```
+
+預期只輸出環境、application ID、guild ID、指令與 `dryRun: true`，不發 HTTP、不顯示 token。
+`--env` 必填，只接受 test／production；缺值、重複或未知參數以非零狀態停止。選定環境缺值不從另一組補齊。
+兩個 npm 指令重用 `scripts/register-ping.ts`；`register:record` 明確傳入 `--command record`，原有呼叫預設維持 ping。
+
+Stage 6 取得授權並核對摘要後，才移除 `--dry-run`。工具只 POST 單一 guild command，建立／更新同名指令，保留 `/ping` 與其他指令。
+不註冊全域指令、不整批覆寫，也不在 Worker 啟動時註冊。外送帶 DiscordBot User-Agent。
+HTTP 失敗只顯示狀態碼，網路失敗顯示通用提示；不轉印外部本文、token 或 stack。先檢查選定目標再人工重試，勿改用另一組。
+
+## Stage 6：真實環境操作與人工驗收
+
+以下是未來操作步驟，不是 Stage 4 的執行紀錄。Stage 5 全 Change Review 通過，且各環境已有對應雲端操作授權後才開始。
+先修正已知隱私與回覆問題，不能因本機通過就直接使用真實日記。
+
+1. 核對當時免費方案與 D1 額度，不自動升級付費。記錄程式版本、兩組 Worker／Bot application／guild／D1 名稱與 ID／頻道 ID，不能記錄 token。
+2. 以 guild 安裝各組 Bot，scope 使用 `applications.commands` 及 `bot`，只給 View Channel、Send Messages；不要求 Administrator、Message Content intent 或讀取歷史訊息。指令需在使用頻道允許 Use Application Commands。
+3. 建立兩個獨立私人文字頻道，拒絕 `@everyone` 的 View Channel，只給本人及該環境 Bot 必要存取；核對分類同步、角色及成員覆寫，避免其他角色重新開放閱讀。伺服器管理員可繞過頻道覆寫，因此私人 guild 成員與管理權限也要一起檢查。以第二帳號確認不可讀；沒有第二帳號則明記未測，不假稱通過。
+4. 先核對測試 D1，再按授權建立／確認，填入真實 ID；確認 `migrations_dir` 指向新增型 SQL。遠端套用前列出 pending migrations，確認沒有 DROP、資料覆寫或錯誤目標。正式環境另需自己的資料匯出／還原點及授權。
+5. 更新兩組本機設定及註冊設定，跑 `check:environments` 和對應的註冊 dry run。將六項 Worker 設定上傳至該組，Bot token 必須當 secret；不要放進 Wrangler vars 或貼到驗收紀錄。
+6. 測試先行：完成對應 D1 migration、secret、Worker 部署與單一測試 `/record` 註冊，確認 Interactions Endpoint URL 為該 Worker 的 `/interactions`，原有 `/ping` 仍可用。
+7. 手機與電腦各驗證：開啟／取消表單不存資料；空白日期使用台北今天；補寫、未來日期拒絕；4,000 UTF-16 單位（emoji 常占 2 單位）；同日多筆、長文分段、關閉通知及預覽。操作回覆僅本人可見，原文只在該組私人日記頻道。
+8. 從另一文字頻道記錄仍顯示到指定日記頻道；以可控的 Bot 發言權限失敗驗證「已保存」及重試按鈕，恢復權限後只補未確認片段；再次點擊已完成項目不多發訊息。不得為測試把頻道改成公開。其他帳號、錯誤 guild／私訊均不可執行。
+9. 測試通過、正式操作另有授權後，重新核對正式目標與備份，再對正式環境重做必要操作與驗收；測試資料不能出現在正式環境。
+10. 留下時間、版本、migration、環境、預期／實際結果與人工未測。缺第二帳號、未演練還原或未驗證的功能如實記錄，不把自動測試冒充人工通過。
+
+下面僅示範未來已核准的測試環境命令；現在不執行，正式環境必須改成已另行核准的正式目標：
+
+```bash
+npx wrangler d1 migrations list diary-test --remote --config environments/test/wrangler.jsonc
+npx wrangler d1 migrations apply diary-test --remote --config environments/test/wrangler.jsonc
 npx wrangler secret bulk environments/test/.dev.vars --config environments/test/wrangler.jsonc
 npx wrangler deploy --config environments/test/wrangler.jsonc
-npm run register:ping -- --env test
+npm run register:record -- --env test
 ```
 
-這裡用 `secret bulk` 保存四個 Worker 設定，其中公開金鑰與 ID 雖非 token，也不需寫回版本控制。
-首次若工具要求建立 Worker，確認名稱只限已核對的 `diary-test`；不要接受其他目標或付費升級。
-複製的範例只有四個 Worker 設定，禁止在這個檔案加入 Bot token。
+### 錯誤與手動補送
 
-5. 在測試應用程式設定 Interactions Endpoint URL 為部署後的 `https://…workers.dev/interactions`，確認 Discord 驗證入口成功。對該網址發沒有簽章的 POST，應回 401；若回 503，先補齊 Worker 設定。
-6. 在手機、電腦與指定伺服器的另一個文字頻道分別執行測試 `/ping`，確認 3 秒內收到私人 `Pong!`。可用第二帳號時，再確認拒絕提示也只有該帳號看見；沒有第二帳號則記錄此人工項目未執行，引用自動測試，不當成人工驗收通過。
-7. 確認沒有公開回覆、私訊指令或對正式設定的改動，記錄實際版本、時間與結果。失敗先修復測試環境，保留正式環境。
+| 本人看到的狀態 | 怎麼做 |
+| --- | --- |
+| 未保存：內容／日期無效 | 保留原文，重新 `/record`，使用有效的今天或過去日期 |
+| 未保存：D1 尚未設定／沒有資料表 | 核對該組 DB binding 與 migration，修復後重新送出 |
+| 保存結果未確認 | 保留原文，先用本次提交的重試按鈕查證，避免直接開新表單造成兩筆 |
+| 已保存但缺發言權限／無法存取頻道 | 核對該組頻道與 Bot 權限，修復後按「重試顯示」，不重填內容 |
+| 已保存但限流／免費額度不足 | 保留紀錄，等限制恢復後重試；儲存空間不足先評估匯出與清理，不自動刪日記 |
+| 部分訊息可能已送達 | 先查看日記頻道，再決定重試；無法保證跨系統永久只送一次 |
+| 私人回覆也未送達／按鈕已不可用 | 保留原文及提交時間，核對 D1 狀態與安全原因碼，先查證再決定補送，不盲目重填 |
 
-## Stage 6：正式環境與回復
+重試只載入原有 Entry，不建立新紀錄；已確認成功的片段不重送。按鈕的新互動用新 token，不依賴舊的互動 token。
+`waitUntil` 是有限時間的背景工作，不是可靠佇列；Worker 中斷或 Discord 長期失敗時無法保證通知一定到達。
+沒有按鈕時本版尚無使用者查詢／補送指令，人工查證屬後續授權操作，不在 Stage 4 自動執行。
 
-測試通過且正式操作已有授權後，另行核對正式目標，重做前述步驟。命令必須明確選正式環境：
+### 回復與資料保護
 
-```bash
-npm run register:ping -- --env production --dry-run
-npx wrangler secret bulk environments/production/.dev.vars --config environments/production/wrangler.jsonc
-npx wrangler deploy --config environments/production/wrangler.jsonc
-npm run register:ping -- --env production
-```
-
-設定正式應用程式的入口並重做手機、電腦、頻道與無簽章請求驗收；測試環境仍應獨立可用。
-
-如果已部署版本有問題：
-
-- 有上一個可用版本時，先確認版本 ID，再以 `npx wrangler rollback "PREVIOUS_VERSION_ID" --config environments/test/wrangler.jsonc` 回復指定環境；正式環境要改用正式設定檔。`PREVIOUS_VERSION_ID` 須換成已記錄的可用版本。
-- 首次部署沒有可回復版本時，清除該 Discord 應用程式的 Interactions Endpoint URL，並停用其 `/ping`：先以 Discord 的 Get Guild Application Commands 查出 `name=ping`、`type=1` 的 command ID，再以 Delete Guild Application Command 刪除該單一指令。不要整批覆寫其他指令或改到另一個應用程式。
-- 回復 Worker 程式不會一併回復 Discord 入口、指令或憑證設定。操作前保存非秘密的原設定，操作後分別確認；記錄版本、時間、預期／實際結果與未驗證項目，不記錄 token 或完整互動本文。
+- 日記有問題時可先停用該組單一 `/record`，保留 `/ping`；先用 Get Guild Application Commands 核對 name=record、type=1 的 ID，再刪除該單一 guild command，不能整批覆寫。
+- 回退 Worker 前先核對已記錄的可用版本與對應授權；例如 `npx wrangler rollback "PREVIOUS_VERSION_ID" --config environments/test/wrangler.jsonc`。沒有可用版本則先停用入口，勿亂選版本。
+- 回退程式不會回退 D1、Discord 訊息、指令或 secret。保留 Entry、片段進度與資料庫；不得為了相容舊程式 DROP 表或刪日記。
+- 資料匯出／還原另需授權、核對還原點及可能覆蓋的後續資料；先保存現況，不能把程式 rollback 當成資料備份。
+- 還原後再核對兩環境及原有指令，記錄版本、時間、資料影響與尚未測項目，不記錄原文、秘密或完整互動本文。
 
 ## 規格情境與驗收位置
 
-| 規格情境 | 自動測試／未來人工驗收 |
-| --- | --- |
-| 有效簽章 | `tests/interactions.test.ts` 的 signed protocol PING |
-| 缺少或錯誤簽章 | 同檔 missing／forged／malformed signature |
-| 本文或時間戳記被修改 | 同檔 body／timestamp changed after signing |
-| 入口驗證不含使用者資訊 | 同檔 PING without user or guild fields |
-| 偽造入口驗證 | 同檔 forged signature；回 401、不回 PONG |
-| 擁有者在兩個文字頻道使用 | `tests/commands.test.ts` 的兩個 channel 案例；真實驗收完成依據與明細限制見驗收紀錄 |
-| 其他使用者包含管理員 | 同檔 privately denies 的 another user／administrator |
-| 擁有者在錯誤伺服器或私訊使用 | 同檔 another guild／DM from the owner |
-| 無法核對操作者 | 同檔 missing member／user／ID 等拒絕案例 |
-| 正常連通 | 同檔私人 Pong 格式；真實手機、電腦、3 秒與可見性驗收的完成依據與明細限制見驗收紀錄 |
-| 未支援的指令 | 同檔 unknown command 與同名 context-menu command |
-| 已簽署的錯誤內容 | 入口測試 signed invalid input 與指令測試 malformed command data |
-| 缺少必要設定 | 入口測試 missing／invalid settings；回 503 |
-| 無雲端憑證的本機驗收 | 三組工具檢查：Workers 測試、Node 註冊／環境測試及兩組打包 dry run |
-| 明確選擇測試環境 | `tests/tooling/register-ping.test.ts` 與 `environments.test.ts`；真實環境驗收完成依據與明細限制見驗收紀錄 |
-| 註冊操作未指定環境 | 註冊測試 requires exactly one supported environment；不發 HTTP |
+下表逐項對應本 change 的兩份 spec。檔名皆位於 `tests/`；「人工」指 Stage 6，現在未執行。
+既有簽章規格的 signed PING、偽造／缺少簽章、本文／時間戳竄改、入口無 user／guild 仍由 `interactions.test.ts` 回歸。
 
-測試通過不等於已部署；所有真實結果仍須按 tasks 記錄後才勾選 Stage 6。
+| diary-entry-capture 情境 | 自動測試／未來人工 |
+| --- | --- |
+| 開啟並取消表單 | record.test.ts：leaves no entry、opens a multiline；人工確認取消 |
+| 同一天多次記錄 | record.test.ts：keeps distinct entries；entry-storage.test.ts：separate entries |
+| 中文、換行與 emoji | entry-storage.test.ts：exact original；record.test.ts：all 4,000 units |
+| 空白內容或超出長度 | record.test.ts：privately rejects only whitespace／more than 4,000 |
+| 未填日期且跨 UTC 日期 | record.test.ts：submission day、default Taipei day |
+| 補寫過去日期 | record.test.ts：past leap day；人工確認日期標示與頻道位置 |
+| 格式錯誤、不存在日期或未來日期 | record.test.ts：ambiguous／nonexistent／future、future at submission |
+| 重送及同時送達 | entry-storage.test.ts：same submission concurrently；record.test.ts：blank-date replay |
+| 相同識別但內容不同 | entry-storage.test.ts 的衝突案例；record.test.ts：conflicting submission |
+| 保存失敗或結果無法確認 | record.test.ts：confirmed write failure／unknown write outcome／slow D1；quota 案例 |
+| 短文及長文 | entry-display.test.ts：分段邊界案例；record.test.ts：D1 慢且長文；人工手機／電腦閱讀 |
+| 從另一文字頻道記錄 | commands.test.ts 的兩個 channel；record.test.ts 的指定頻道；Stage 6 人工以 /record 跨頻道端到端驗收 |
+| 原文含通知標記 | entry-display.test.ts：抑制通知和預覽；人工確認沒有通知與預覽 |
+| 缺少頻道發言權限 | record.test.ts：顯示失敗後恢復；entry-display.test.ts：permission；人工改 Bot 權限再補送 |
+| 發送逾時或未知原因 | record.test.ts／entry-display.test.ts 的逾時、uncertain 及未知錯誤案例 |
+| 保存成功且全部顯示完成 | record.test.ts：私人結果日記已保存並已顯示 |
+| 長文部分失敗後重試 | entry-display.test.ts：部分送達後只補送；record.test.ts：重試恢復 |
+| 重複點擊、同時點擊或已完成 | record.test.ts：完成後再點、兩次重試；entry-display.test.ts：並行發送 |
+| 重啟後恢復 | entry-display.test.ts：逾期工作接手、進度寫入中斷；人工記錄真實中斷限制 |
+| 查不到日記或設定無法使用 | record.test.ts：查既有資料、缺少 binding／設定；已保存後查詢失敗的誤報仍待修正 |
+
+| discord-command-access 情境 | 自動測試／未來人工 |
+| --- | --- |
+| 擁有者在兩個文字頻道使用 | commands.test.ts 的兩個 channel；人工跨頻道 |
+| 其他使用者包含管理員 | commands.test.ts、record.test.ts：another user／administrator；有第二帳號才人工驗證 |
+| 擁有者在錯誤伺服器或私訊使用 | commands.test.ts、record.test.ts：another guild／DM |
+| 無法核對操作者 | commands.test.ts：missing member／user／ID |
+| 未授權的表單或按鈕 | record.test.ts：拒絕表單／重試的授權案例 |
+| 有效擁有者嘗試錯誤紀錄 | record.test.ts：不讀出其他環境或擁有者紀錄 |
+| 正常連通 | commands.test.ts：private Pong；人工手機／電腦三秒內私人回覆 |
+| 未支援的指令 | commands.test.ts：unknown command／context-menu ping |
+| 保存或發送比較慢 | record.test.ts：acknowledges before D1／slow D1；人工觀察私人回覆 |
+| 已簽署的錯誤內容 | interactions.test.ts 的 signed invalid input；commands.test.ts 的 malformed data |
+| 缺少必要設定 | interactions.test.ts、commands.test.ts：missing／invalid settings 回 503 |
+| 日記設定缺少但連通功能仍可用 | record.test.ts：missing binding／settings；commands.test.ts 在無日記設定仍回 Pong |
+| 未知或畸形表單及按鈕 | record.test.ts：unknown form、missing field、non-text、duplicate、malformed button |
+| 無雲端憑證的本機驗收 | 完整 Workers／tools 測試、兩組 dry-run build；本文件本機驗證紀錄 |
+| 明確選擇測試環境 | tooling/register-ping.test.ts、environments.test.ts；Stage 6 核對真實目標 |
+| 註冊操作未指定環境 | tooling/register-ping.test.ts：requires exactly one、ambiguous record arguments |
+| 測試資料與發送目標隔離 | tooling/check-environments.test.ts、environments.test.ts；record.test.ts：其他環境拒絕；人工核對雲端獨立目標 |
+| 新增記錄指令 | tooling/register-ping.test.ts：registers only /record、record dry run；人工確認 /ping 保留 |
+
+Stage 3 已知的頻道閱讀權限未確認、同一互動重送可能覆蓋私人結果、Entry 重試查詢失敗誤報保存狀態仍未結案。
+上述測試位置代表已有證據的範圍，不代表這三項已通過；完整 Change Review 及必要修正留在 Stage 5，未通過不能進部署驗收。
+
+## 本機驗證紀錄
+
+2026-12-18，Stage Review，範圍為 Stage 4.1–4.4 及上表的本機驗收條件。
+比較基準為 `fa265dd3e373cfece0ca528e9ad25b3f81c0ca52`；待驗版本為同一 HEAD 加本輪 Stage 4 未提交差異（含新增的 `check-environments.ts` 及其測試）。
+本輪差異可用 `git diff fa265dd -- scripts tests environments package.json tsconfig.json .dev.vars.example .env.registration.example docs/operations/discord-bot.md openspec/changes/capture-diary-entry/tasks.md` 查看；新增檔需一併閱讀。
+
+從工作區複製追蹤檔與兩個新增工具／測試檔至 `%TEMP%/diary-stage4-4bbff85f14c8451392bef7dd751abb0f`，沒有複製原本的秘密、node_modules 或 D1 狀態；只複製假值範例為本機設定。
+執行前清除該程序的 Discord／Cloudflare 憑證環境變數，Wrangler 設定與記錄使用專用暫存目錄。
+
+| 檢查 | 實際結果 |
+| --- | --- |
+| Node.js 24／lockfile 安裝 | `npm ci --no-audit --no-fund` 成功，79 packages，未升級依賴；offline 首試因快取不足，改依文件下載安裝 |
+| 假值範例／本機設定檢查 | `check:environments -- --examples` 與 `check:environments` 均成功；兩組目標分開，摘要沒有 token |
+| 三組 local migration | diary-local／diary-test／diary-production 均套用 `0001_create_diary_entries.sql`；重跑 local 顯示沒有待套用 migration |
+| Typecheck | `npm run typecheck` 通過 |
+| 完整自動測試 | `npm test`：8 files、252 tests 全數通過；未呼叫真實 Discord 或遠端 D1 |
+| 兩組打包 | `build:test`、`build:production` 通過，各自顯示 DB binding；都是 dry run，未部署 |
+| 四次註冊 dry run | test／production 的 ping／record 均成功，`dryRun: true`，沒有 token 輸出；不呼叫註冊 API 另有自動測試 |
+| 設定與產物 | 30 份程式、測試、migration、依賴及設定檔與工作區 SHA256 逐檔一致；兩組共 6 個產物未包含假 token 值、註冊秘密設定或 Node 子程序工具 |
+| 規格對照 | 本 change 的 20 個日記情境與 18 個入口情境，全數在上表標明自動證據或 Stage 6 人工位置；已知缺口如實保留 |
+| 規劃與差異檢查 | `openspec validate capture-diary-entry --strict`、`git diff --check` 通過 |
+
+驗證的 30 檔內容指紋為 `09a2e159d354deadafebdb6e25533422c93957deaff7c4ed3100ca207035c6a9`；來源為 `git ls-files` 中的 src、scripts、tests、migrations、package.json／lock、tsconfig、vitest、wrangler、environments 及根目錄兩個範例，加兩個新增檔，排序後串接「路徑 空格 檔案 SHA256」再計算 SHA256。文檔與 Git 狀態不納入指紋。
+沙箱首輪打包被父目錄掃描限制阻擋，改用允許的本機執行環境後通過；CLI 測試拆成三個獨立操作並加執行期限。暫存 repo 的跨帳號擁有權以僅該程序生效的 Git safe.directory 處理，沒有修改全域設定。
+仍有既有工具的 punycode deprecation 警告，未因此升級套件。真實 Discord、遠端資源、資料備份／還原及部署一律未操作；Stage 5、Stage 6 保持未勾選。
 
 ## 官方參考
 
-- [Discord 指令授權與單一 guild command API](https://docs.discord.com/developers/interactions/application-commands)
-- [Cloudflare 本機設定檔載入規則](https://developers.cloudflare.com/workers/local-development/environment-variables/)
-- [Cloudflare 免費額度與限制](https://developers.cloudflare.com/workers/platform/limits/)
+2026-12-18 核對指令 POST／User-Agent／migrations；部署時仍需核對當時方案。
+
+- [Discord 單一 guild command](https://docs.discord.com/developers/interactions/application-commands#create-guild-application-command)
+- [Discord HTTP User-Agent](https://docs.discord.com/developers/reference#user-agent)
+- [Discord 權限與頻道覆寫](https://docs.discord.com/developers/topics/permissions#permission-overwrites)
+- [Cloudflare 本機設定載入](https://developers.cloudflare.com/workers/local-development/environment-variables/)
+- [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/)
+- [Cloudflare 免費額度](https://developers.cloudflare.com/workers/platform/limits/)
 - [Cloudflare 回復版本](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/)

@@ -4,5 +4,15 @@
   "name": "diary-production",
   "main": "../../src/index.ts",
   "compatibility_date": "2026-10-30",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "diary-production",
+      // 與測試不同的假 ID；不代表雲端資料庫已建立。
+      "database_id": "00000000-0000-0000-0000-000000000003",
+      "remote": false,
+      "migrations_dir": "../../migrations"
+    }
+  ],
   "send_metrics": false
 }

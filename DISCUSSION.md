@@ -1,6 +1,6 @@
 # Diary 目前方向
 
-更新日期：2026-12-12。這份文件只放現況，不累積完整對話。
+更新日期：2026-12-18。這份文件只放現況，不累積完整對話。
 [技術選擇](docs/tech-stack.md)｜[討論索引](docs/discussions/README.md)｜[第一個 change](openspec/changes/archive/2026-11-18-bootstrap-discord-bot/proposal.md)
 
 ## 已確認
@@ -18,6 +18,7 @@
 - 採 OpenSpec 規格驅動開發，直接以 tasks 的編號分組控制範圍；每次 apply 由使用者指定 stage，不額外建立 tickets 或 ADR，保留 TDD 與新 session 獨立審查。
 - 每個 change 先從 `main` 建立專用分支，再實作、commit 並透過 PR 審查，不直接在 `main` 提交實作。
 - 希望用多個小型 OpenSpec change 逐步開發，先看拆分與順序，不把整個專案放在同一個 change。
+- 每個功能 change 完成時，希望能在 Discord 親手操作並看到結果；細化時寫明操作、預期畫面／回覆與驗收條件。Stage 可是中間成果，本機測試通過不等於真實操作驗收完成。
 - 前三個近期 change 確定是 Bot 與部署、日記記錄、日期查閱；後續 change 希望先保存大綱，不先寫 tasks。
 - 日記使用 `/record` 開多行表單，內容必填、日期選填；採台北日期，允許補寫但不接受未來，實際建立時間另存。
 - 每筆最多 4,000 字元，原文保存 D1、長文分段顯示；失敗私下盡量一句說明保存狀態、原因與解法，提供「重試顯示」按鈕。
@@ -33,7 +34,8 @@
 - 沒有第二帳號，人工拒絕檢查未執行，已有後端自動測試證據；未實際演練 rollback，回復步驟與版本已核對。
 - 11 月 5 日「明細未同步」的本人確認與結案紀錄保留為歷史，不再作為目前缺漏；新增的合併前複查見 [review.md](openspec/changes/archive/2026-11-18-bootstrap-discord-bot/review.md)。
 - `bootstrap-discord-bot` 已於 2026-11-18 歸檔至 `openspec/changes/archive/2026-11-18-bootstrap-discord-bot/`，能力規格同步至 `openspec/specs/discord-command-access/spec.md`；歸檔 PR #4 已合併，本機 main 已同步。
-- `capture-diary-entry` 已完成 Stage 1–3，進度 14/26。本機驗證了 `/record` 保存、原文分段、私人回覆與手動重試。Discord 發送使用模擬回應，真實頻道與雲端 D1 留待部署驗收。其餘六個 change 維持提案大綱。
+- `capture-diary-entry` 已實作 Stage 1–4，進度 18/26；Stage 4 以乾淨副本通過 252 tests、typecheck、三組 local migration、兩組打包及四次註冊 dry run。Discord 使用模擬回應，真實頻道與雲端 D1 留待部署驗收。其餘六個 change 維持提案大綱。
+- 12 月 17 日核對本機程式，Stage 3 上次審查的頻道隱私檢查、同互動重送覆蓋私人結果、重試查詢失敗時誤報保存狀態三項仍待修正；tasks 勾選代表既有實作進度，驗收仍有缺口。
 
 ## 尚待決定
 
@@ -46,7 +48,7 @@
 
 - 下次開發開始時，提醒使用者可以選用 `guide-me` 逐步實作，是否啟用由使用者決定。入口見 [AGENTS.md](AGENTS.md)。
 
-- `capture-diary-entry` 接下來是 Stage 4 的環境工具與操作文件。由使用者指定下一輪實作範圍，詳見 [tasks](openspec/changes/capture-diary-entry/tasks.md)。
+- 本輪依使用者指定完成 Stage 4，由 Agent 實作與測試，再用 `guide-me` 閱讀 2–3 個核心函式，一次講一個並等待回應。下一階段是 Stage 5 的完整 Change Review，並處理三項既有問題；未通過前不進部署驗收。詳見 [tasks](openspec/changes/capture-diary-entry/tasks.md)。
 - 操作見 [Discord Bot 文件](docs/operations/discord-bot.md)，歷史與最新補記見 [討論索引](docs/discussions/README.md)。
 
 ## 討論文件維護

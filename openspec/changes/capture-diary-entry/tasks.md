@@ -2,7 +2,7 @@
 
 依 [日記規格](specs/diary-entry-capture/spec.md)、[入口變更](specs/discord-command-access/spec.md) 與 [設計](design.md) 執行；本文件的六個編號分組就是 stages，不另開 tickets 或 ADR。
 
-目前 Stage 1–3 已完成，14/26 tasks。實作在 `change/capture-diary-entry`，保留工作區無關修改；每次 apply 只做使用者指定的 stages，完成後停止，不自行部署、commit 或 push。
+目前 Stage 1–4 已實作，18/26 tasks；Stage 3 已知三項問題仍待 Stage 5 處理，不能視為完整 change 驗收通過。實作在 `change/capture-diary-entry`，保留工作區無關修改；每次 apply 只做使用者指定的 stages，完成後停止，不自行部署、commit 或 push。
 
 依賴順序為 Stage 1 → 2 → 3 → 4 → 5 → 6。Stage 2 是表單到 D1 的中間成果，Stage 3 才完成頻道顯示；不能把中間成果當成完整日記功能或提前部署。
 
@@ -34,10 +34,11 @@
 
 ## 4. Environment Tooling and Operation Guide
 
-- [ ] 4.1 以本機設定載入及缺值／共用目標案例做 Red，再補兩組 DB binding、私人日記頻道與 Worker Bot token 的假值範例及檢查；確認測試／正式 D1、頻道、Bot 與憑證各自獨立，秘密不進版本控制，`/ping` 不依賴新增設定。
-- [ ] 4.2 以未選環境、單一 `/record` 註冊、保留 `/ping`、dry run 不連線與 token 不輸出案例做 Red，再擴充註冊工具；不註冊全域指令或整批覆寫，不在 Worker 啟動時註冊。
-- [ ] 4.3 補簡單操作文件：本機 migrations 與測試、兩組目標核對、Bot 安裝／頻道最小權限、秘密用途、手動補送、錯誤提示及回復方式；部署及資料還原另需授權，不能以程式回退代替資料保護。
-- [ ] 4.4 在乾淨且無真實憑證的本機目錄依文件驗證安裝、local migrations、完整測試、typecheck、兩組打包與註冊 dry run；檢查設定及打包產物，記錄每個規格情境的自動測試或未來人工驗收位置，不建立遠端資源。
+- [x] 4.1 以本機設定載入及缺值／共用目標案例做 Red，再補兩組 DB binding、私人日記頻道與 Worker Bot token 的假值範例及檢查；確認測試／正式 D1、頻道、Bot 與憑證各自獨立，秘密不進版本控制，`/ping` 不依賴新增設定。
+- [x] 4.2 以未選環境、單一 `/record` 註冊、保留 `/ping`、dry run 不連線與 token 不輸出案例做 Red，再擴充註冊工具；不註冊全域指令或整批覆寫，不在 Worker 啟動時註冊。
+- [x] 4.3 補簡單操作文件：本機 migrations 與測試、兩組目標核對、Bot 安裝／頻道最小權限、秘密用途、手動補送、錯誤提示及回復方式；部署及資料還原另需授權，不能以程式回退代替資料保護。
+- [x] 4.4 在乾淨且無真實憑證的本機目錄依文件驗證安裝、local migrations、完整測試、typecheck、兩組打包與註冊 dry run；檢查設定及打包產物，記錄每個規格情境的自動測試或未來人工驗收位置，不建立遠端資源。
+  - 2026-12-18：乾淨副本安裝、三組 local migrations、252 tests、typecheck、兩組 build、四次註冊 dry run 均通過；38 個情境對照及限制見 [操作文件](../../../docs/operations/discord-bot.md#本機驗證紀錄)。未部署或執行真實 Discord 人工驗收。
 
 ## 5. Independent Review
 

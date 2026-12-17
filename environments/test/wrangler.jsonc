@@ -4,5 +4,15 @@
   "name": "diary-test",
   "main": "../../src/index.ts",
   "compatibility_date": "2026-10-30",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "diary-test",
+      // 假 ID 只供本機；Stage 6 核對真實目標後才替換。
+      "database_id": "00000000-0000-0000-0000-000000000002",
+      "remote": false,
+      "migrations_dir": "../../migrations"
+    }
+  ],
   "send_metrics": false
 }

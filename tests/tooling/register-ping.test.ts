@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runRegistration } from '../../scripts/register-ping';
 
 // 只攔截外部 HTTP，設定與指令參數仍交給真正的工具入口處理。
-describe('Discord ping registration tool', () => {
+describe('Discord single-command registration tool', () => {
   const env = {
     DISCORD_TEST_APPLICATION_ID: '111111111111111111',
     DISCORD_TEST_GUILD_ID: '333333333333333333',
@@ -82,7 +82,10 @@ describe('Discord ping registration tool', () => {
       `https://discord.com/api/v10/applications/${application}/guilds/${guild}/commands`,
       {
         method: 'POST', redirect: 'error',
-        headers: { Authorization: `Bot ${token}`, 'Content-Type': 'application/json' },
+        headers: {
+          Authorization: `Bot ${token}`, 'Content-Type': 'application/json',
+          'User-Agent': 'DiscordBot (https://github.com/oscar940327/diary, 2.0.0)',
+        },
         body: JSON.stringify({ name: 'ping', type: 1, description: '確認 Diary 後端連通' }),
       },
     );
@@ -119,5 +122,54 @@ describe('Discord ping registration tool', () => {
       [`DISCORD_PRODUCTION_${setting}`]: env[`DISCORD_TEST_${setting}` as keyof typeof env],
     })).rejects.toThrow('環境設定');
     expect(http).not.toHaveBeenCalled();
+  });
+
+  it.each(['test', 'production'])('registers only /record in %s without replacing /ping', async (environment) => {
+    const commands = new Map([['ping', { name: 'ping', type: 1 }], ['another', { name: 'another', type: 1 }]]);
+    http.mockImplementation(async (url, init) => {
+      expect(String(url)).toBe(`https://discord.com/api/v10/applications/${environment === 'test' ? env.DISCORD_TEST_APPLICATION_ID : env.DISCORD_PRODUCTION_APPLICATION_ID}/guilds/${environment === 'test' ? env.DISCORD_TEST_GUILD_ID : env.DISCORD_PRODUCTION_GUILD_ID}/commands`);
+      expect(init?.method).toBe('POST');
+      const command = JSON.parse(String(init?.body));
+      expect(command).toEqual({ name: 'record', type: 1, description: '記錄一筆私人日記' });
+      commands.set(command.name, command);
+      return new Response('{}', { status: 201 });
+    });
+    const result = await runRegistration(['--env', environment, '--command', 'record'], env);
+    expect(result).toMatchObject({ environment, command: 'record', dryRun: false });
+    expect([...commands.keys()]).toEqual(['ping', 'another', 'record']);
+    expect(http).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['test', 'production'])('/record dry run for %s never calls Discord or reveals tokens', async (environment) => {
+    const result = await runRegistration(['--command', 'record', '--env', environment, '--dry-run'], env);
+    expect(result).toMatchObject({ environment, command: 'record', dryRun: true });
+    expect(http).not.toHaveBeenCalled();
+    expect(JSON.stringify(result)).not.toMatch(/fake-test-token|fake-production-token/);
+  });
+
+  it.each([
+    ['--command', 'record'], ['--env', 'test', '--command'], ['--env', 'test', '--command', 'other'],
+    ['--env', 'test', '--command', 'record', '--command', 'ping'],
+    ['--env', 'test', '--command', 'record', '--dry-run', '--dry-run'],
+  ])('rejects ambiguous record arguments: %j', async (...args) => {
+    await expect(runRegistration(args, env)).rejects.toThrow('參數');
+    expect(http).not.toHaveBeenCalled();
+  });
+
+  it.each(['ping', 'record'])('supplies DiscordBot User-Agent when registering %s', async (command) => {
+    await runRegistration(['--env', 'test', '--command', command], env);
+    const init = http.mock.calls[0]![1];
+    expect(new Headers(init?.headers).get('User-Agent')).toMatch(/^DiscordBot \(https:\/\/github\.com\/oscar940327\/diary, 2\.0\.0\)$/);
+  });
+
+  it('does not reveal tokens from failed record registrations', async () => {
+    http.mockResolvedValue(new Response(env.DISCORD_TEST_BOT_TOKEN, { status: 403 }));
+    const responseError = await runRegistration(['--env', 'test', '--command', 'record'], env).catch(String);
+    expect(responseError).toContain('403');
+    expect(responseError).not.toContain(env.DISCORD_TEST_BOT_TOKEN);
+    http.mockRejectedValue(new Error(env.DISCORD_TEST_BOT_TOKEN));
+    const networkError = await runRegistration(['--env', 'test', '--command', 'record'], env).catch(String);
+    expect(networkError).toContain('註冊失敗');
+    expect(networkError).not.toContain(env.DISCORD_TEST_BOT_TOKEN);
   });
 });
