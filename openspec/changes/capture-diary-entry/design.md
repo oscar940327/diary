@@ -107,7 +107,7 @@ Entry 以條件式 UPDATE 取得有期限的發送鎖，正常同時點擊只有
 
 Stage 5 原先將閱讀隱私落實為保守檢查：`@everyone` 明確拒絕 View Channel，頻道覆寫只允許本人與經 `/users/@me` 核對的 Bot 成員取得閱讀權，不允許角色或其他成員重新開放。2026-12-19 新決定增加指定閱讀者，須在後續實作與重新審查後才生效；目前已部署的舊程式仍會拒絕這種配置。
 
-修訂後的檢查應要求指定閱讀者 ID 有效、與 owner／Bot ID 不同，且頻道有該成員的明確 View Channel 允許。其他成員的閱讀允許仍拒絕。角色覆寫只有在 roles API 回傳 `managed: true` 且 `tags.bot_id` 等於 `/users/@me` 核對的 Bot ID 時，才允許該 Bot 專屬管理角色開放閱讀；一般角色及身分不符的管理角色仍拒絕。另讀取 guild 及 roles，確認伺服器擁有者為設定本人，拒絕任何 Administrator 角色（包含未指派者），避免繞過覆寫；不列舉成員、不增加 privileged intent。缺少、畸形、失敗或逾時資料均停止顯示並保留 Entry。全部查詢共用顯示前檢查的 3 秒及整體工作期限。不自動修改 Discord 權限；檢查至發送間仍可能有人變更外部權限，Stage 6 仍需人工核對與持續維護私人配置。
+設定的指定閱讀者必須等於規格固定的 Discord ID `1358370042936561809`，並與 owner／Bot ID 不同；執行期和部署前檢查都拒絕其他格式有效的 ID。頻道必須有該成員明確的 View Channel 允許，其他成員的閱讀允許仍拒絕。角色覆寫只有在 roles API 回傳 `managed: true` 且 `tags.bot_id` 等於 `/users/@me` 核對的 Bot ID 時，才允許該 Bot 專屬管理角色開放閱讀；一般角色及身分不符的管理角色仍拒絕。另讀取 guild 及 roles，確認伺服器擁有者為設定本人，拒絕任何 Administrator 角色（包含未指派者），避免繞過覆寫；不列舉成員、不增加 privileged intent。缺少、畸形、失敗或逾時資料均停止顯示並保留 Entry。全部查詢共用顯示前檢查的 3 秒及整體工作期限。不自動修改 Discord 權限；檢查至發送間仍可能有人變更外部權限，Stage 6 仍需人工核對與持續維護私人配置。
 
 註冊工具新增明確環境的單一 `/record` 註冊與 dry run，保留 `/ping`，不整批覆寫。Bot 安裝／頻道權限增加發訊所需的 `bot` scope、View Channel 與 Send Messages，不要求管理員。必要設定缺失只讓日記操作停止，不讓 `/ping` 失效。
 

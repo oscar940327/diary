@@ -159,3 +159,31 @@ Stage 5 通過，5.1–5.3 可勾選；Stage 6 五項保持未勾選。本次未
 - [Discord Get Current User](https://docs.discord.com/developers/resources/user#get-current-user)：回傳當前請求帳號的 User，核對 id 與 bot 欄位。
 - [Discord Guild](https://docs.discord.com/developers/resources/guild#get-guild) 與 [Get Guild Roles](https://docs.discord.com/developers/resources/guild#get-guild-roles)：owner_id 與 roles 的 permissions；不需列舉成員。
 - [Discord Interactions](https://docs.discord.com/developers/interactions/receiving-and-responding#create-interaction-response) 與 [Status Codes](https://docs.discord.com/developers/topics/opcodes-and-status-codes#json-json-error-codes)：初次 callback、原結果 PATCH、40060 表示已確認。
+
+## Stage 5.4 Finding Fixes — Follow-up Review Pending
+
+- 原審查：使用者提供的獨立 Change Review；比較基準 `f68edd4f5eae06977735f82ae1b86e81d1a07435`，審查前 HEAD `dac3703ef2034e676f4c3deb87bba3a8eedaac37`。原 finding 與本次修正前版本一併保留於本節。
+- 本文件前段的 Acceptance Boundary 記錄的是新增指定閱讀者前的舊結論；現行閱讀權限以變更規格與本節修正為準。
+- 修正前後版本：修正前為上述 `dac3703` 加上當時未提交的 `DISCUSSION.md`、`docs/discussions/2026-12.md`；修正後為相同 HEAD 加本節列出的檔案內容。兩份討論紀錄均保留，未納入審查差異。
+- **Must Fix 1**（原位置：`scripts/check-environments.ts:54`、`src/discord.ts:168`）：環境檢查只確認兩組閱讀者 ID 相同，執行期也接受任一格式有效的 ID；若兩組誤填同一人，錯誤帳號可能讀取日記。正式 `.dev.vars` 缺少，原審查無法核實正式設定。根因是沒有在環境檢查與執行期共用規格指定的身分。新增共用 ID 常數，兩組實際設定須精確符合規格；`/record`、表單提交及重試共用的日記設定檢查亦拒絕其他 ID。回歸測試確認同一個錯誤但有效的 ID 不能通過 preflight，亦不能觸發資料庫或 Discord 操作。
+- **Must Fix 2**（原位置：`acceptance.md:26`）：頻道檢查仍採舊讀者規則，會把合法的指定閱讀者或已核對的 Bot managed role 判成不合格。將步驟改為核對本人、指定閱讀者、該環境 Bot managed role，以及拒絕其他角色與未列名成員；guild owner 與 Administrator 條件保留。
+- **Should Fix 1**（原位置：`record-capture.ts:98`、`docs/operations/discord-bot.md:163`、`record.test.ts:156`）：錯誤提示、操作排查表與相應斷言曾稱只有本人和 Bot 可讀；已同步為本人、指定閱讀者及該 Bot。
+- **Should Fix 2**（原位置：`acceptance.md:91`）：Stage 6 的「第二帳號」未說清楚測試對象。改成分別確認指定閱讀者可讀但不能使用日記功能，以及未列名帳號不能閱讀；缺任一帳號時分別記為未測。
+- 修正前紅燈：新增的回歸測試在修正前有 3 項失敗，分別指出錯誤 ID 被 preflight 接受、執行期仍開啟表單，以及隱私提示仍使用舊文字。
+- 修正後證據：`npm test` 301 項通過；`npm run typecheck` 通過；`npx openspec validate capture-diary-entry --strict` 通過；`npm run check:environments -- --examples` 通過；`git diff --check` 通過。完整測試須將 `XDG_CONFIG_HOME` 指向可寫的暫存目錄；否則沙箱阻擋 Wrangler 寫入使用者設定目錄。Workers 靜態分析仍顯示沙箱無法讀取父目錄的警告，但八個測試檔均完整通過。
+- 環境限制：正式 `environments/production/.dev.vars` 仍不存在，因此未檢查實際正式 ID；假範例只驗證工具流程，不能代替正式環境核對。沒有執行真實 Discord、Worker 或部署操作。
+- **狀態：**程式與文件修正已完成，獨立 Follow-up Review 尚待執行；不得勾選 Stage 5.4 或繼續 Stage 6。Follow-up 應以上述固定基準比較目前工作樹，逐項複查原四項 findings、直接受影響路徑及回歸測試。
+
+修正後檔案指紋（SHA256）：
+
+| 檔案 | SHA256 |
+| --- | --- |
+| `docs/operations/discord-bot.md` | `bb5248a9f812b148ba3c57946419e3e03f9776e0132cac74fda9fec335a5bdf6` |
+| `openspec/changes/capture-diary-entry/acceptance.md` | `58cced4fc09a102e8fed4c91e8d21181cd47beffb7626ffba5caea7a715730ad` |
+| `openspec/changes/capture-diary-entry/design.md` | `6b5f4c0dd0e06ba31cad0ca82ef8da22b916a6699ab50ba5e18774689aad6c29` |
+| `scripts/check-environments.ts` | `7d6f53a2e4aadfebbc6c8c450facdb0639e3aca3c90fb8a6a60d595b9f547b1d` |
+| `src/diary-reader.ts` | `0f78fe09cf82eee8b641d3faf2b249988bb40ec0e63ca6026e1a41e452144e42` |
+| `src/discord.ts` | `8719e8ee2db70d8afa1f5d83e95a111dda94f18e992155355ebc85d303feb3d8` |
+| `src/record-capture.ts` | `52082037cca05e2aea707f515795880bade29069d71dbf218cac6ca775ad02b9` |
+| `tests/record.test.ts` | `c6b9ec47fa761a686befc02ae64821d8e86e41fe76f4469e5173f65b059e8611` |
+| `tests/tooling/check-environments.test.ts` | `b11355d055ba4628ae9193f5d939ceb49b9d54993a1edc008a6491ede62b6d83` |

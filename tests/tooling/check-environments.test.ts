@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkEnvironments } from '../../scripts/check-environments';
+import { designatedDiaryReaderId } from '../../src/diary-reader';
 
 describe('Diary local environment preflight', () => {
   let directory: string;
@@ -21,7 +22,9 @@ describe('Diary local environment preflight', () => {
             `${prefix}00000000-0000-0000-0000-000000000002`)
           : contents);
       }
-      writeFileSync(join(target, '.dev.vars'), readFileSync(join(target, '.dev.vars.example')));
+      const variables = readFileSync(join(target, '.dev.vars.example'), 'utf8')
+        .replace(/^DISCORD_DIARY_READER_ID=.*$/m, `DISCORD_DIARY_READER_ID=${designatedDiaryReaderId}`);
+      writeFileSync(join(target, '.dev.vars'), variables);
     }
     writeFileSync(join(directory, '.env.registration'), readFileSync('.env.registration.example'));
     writeFileSync(join(directory, '.env.registration.example'), readFileSync('.env.registration.example'));
@@ -32,11 +35,15 @@ describe('Diary local environment preflight', () => {
     const http = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no remote access'));
     const result = await checkEnvironments(directory);
     expect(result).toEqual([
-      { environment: 'test', worker: 'diary-test', applicationId: '111111111111111111', guildId: '444444444444444444', database: 'diary-test', databaseId: '00000000-0000-0000-0000-000000000002', channelId: '555555555555555555', readerId: '777777777777777777' },
-      { environment: 'production', worker: 'diary-production', applicationId: '222222222222222222', guildId: '444444444444444444', database: 'diary-production', databaseId: '00000000-0000-0000-0000-000000000003', channelId: '666666666666666666', readerId: '777777777777777777' },
+      { environment: 'test', worker: 'diary-test', applicationId: '111111111111111111', guildId: '444444444444444444', database: 'diary-test', databaseId: '00000000-0000-0000-0000-000000000002', channelId: '555555555555555555', readerId: designatedDiaryReaderId },
+      { environment: 'production', worker: 'diary-production', applicationId: '222222222222222222', guildId: '444444444444444444', database: 'diary-production', databaseId: '00000000-0000-0000-0000-000000000003', channelId: '666666666666666666', readerId: designatedDiaryReaderId },
     ]);
     expect(http).not.toHaveBeenCalled();
     expect(JSON.stringify(result)).not.toContain('BOT_TOKEN');
+  });
+
+  it('keeps the configured reader aligned with the diary specification', () => {
+    expect(designatedDiaryReaderId).toBe('1358370042936561809');
   });
 
   it.each(['DISCORD_PUBLIC_KEY', 'DISCORD_APPLICATION_ID', 'DISCORD_OWNER_ID', 'DISCORD_GUILD_ID', 'DISCORD_DIARY_CHANNEL_ID', 'DISCORD_DIARY_READER_ID', 'DISCORD_BOT_TOKEN'])(
@@ -67,6 +74,15 @@ describe('Diary local environment preflight', () => {
     writeFileSync(file, readFileSync(file, 'utf8').replace(/^DISCORD_DIARY_READER_ID=.*$/m,
       'DISCORD_DIARY_READER_ID=888888888888888888'));
     await expect(checkEnvironments(directory)).rejects.toThrow('閱讀者');
+  });
+
+  it('rejects the same valid but non-designated reader in both environments', async () => {
+    for (const environment of ['test', 'production']) {
+      const file = join(directory, `environments/${environment}/.dev.vars`);
+      writeFileSync(file, readFileSync(file, 'utf8').replace(/^DISCORD_DIARY_READER_ID=.*$/m,
+        'DISCORD_DIARY_READER_ID=999999999999999999'));
+    }
+    await expect(checkEnvironments(directory)).rejects.toThrow('指定閱讀者 ID 與規格不符');
   });
 
   it.each(['DISCORD_PUBLIC_KEY', 'DISCORD_APPLICATION_ID', 'DISCORD_DIARY_CHANNEL_ID', 'DISCORD_BOT_TOKEN'])(

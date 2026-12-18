@@ -95,7 +95,7 @@ function displayFailureMessage(reason: DisplayFailure, uncertain: boolean): stri
   const [detail, nextStep] = {
     permission: ['機器人沒有頻道發言權限', '開啟權限後重試顯示'],
     channel: ['無法存取設定的日記頻道', '確認頻道與 Bot 權限後重試顯示'],
-    privacy: ['無法確認日記頻道僅本人與 Bot 可讀', '檢查頻道閱讀權限與伺服器管理員角色後重試顯示'],
+    privacy: ['無法確認日記頻道僅你、指定閱讀者與此 Bot 可讀', '確認頻道只授權你、指定閱讀者與此 Bot，且沒有其他管理員角色後重試顯示'],
     'rate-limit': ['Discord 暫時限制發送', '稍後重試顯示'],
     unknown: ['顯示失敗且原因暫不明', '稍後重試顯示'],
     timeout: ['顯示作業逾時', '稍後重試顯示'],

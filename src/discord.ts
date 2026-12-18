@@ -7,6 +7,7 @@ import {
 import type { DiaryChannel } from './entry-display';
 import { captureRecord, retryRecord, type RetryTarget } from './record-capture';
 import { maxRecordLength, validateRecordInput } from './record-input';
+import { designatedDiaryReaderId } from './diary-reader';
 
 // 驗證請求與限制使用者所需的設定；ID 使用字串以保留精度。
 type DiscordSettings = {
@@ -167,7 +168,7 @@ function diaryChannel(bindings: VerifiedBindings): DiaryChannel | null {
   const channelId = bindings.DISCORD_DIARY_CHANNEL_ID;
   const readerId = bindings.DISCORD_DIARY_READER_ID;
   const botToken = bindings.DISCORD_BOT_TOKEN;
-  return isSnowflake(channelId) && isSnowflake(readerId)
+  return isSnowflake(channelId) && readerId === designatedDiaryReaderId
     && readerId !== bindings.DISCORD_OWNER_ID && readerId !== bindings.DISCORD_APPLICATION_ID
     && typeof botToken === 'string' && /^\S+$/.test(botToken)
     ? { guildId: bindings.DISCORD_GUILD_ID, ownerId: bindings.DISCORD_OWNER_ID, readerId, channelId, botToken }

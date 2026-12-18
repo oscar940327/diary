@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import { unstable_readConfig as readConfig } from 'wrangler';
 import { runRegistration } from './register-ping.ts';
+import { designatedDiaryReaderId } from '../src/diary-reader.ts';
 
 class EnvironmentError extends Error {}
 
@@ -24,6 +25,9 @@ export async function checkEnvironments(directory: string, examples = false) {
       vars.DISCORD_DIARY_READER_ID === vars.DISCORD_APPLICATION_ID
     ) {
       throw new EnvironmentError(`${environment} 設定缺少或無效，請檢查該目錄的 Discord 設定。`);
+    }
+    if (!examples && vars.DISCORD_DIARY_READER_ID !== designatedDiaryReaderId) {
+      throw new EnvironmentError(`${environment} 的指定閱讀者 ID 與規格不符，請核對指定帳號。`);
     }
     const database = config.d1_databases.find((binding: { binding: string }) => binding.binding === 'DB');
     if (

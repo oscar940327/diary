@@ -6,6 +6,7 @@ import { findEntryBySubmission } from '../src/entry-storage';
 import { validateRecordInput } from '../src/record-input';
 import { createDiscordFixture } from './helpers/discord';
 import { privateChannel, privacyResponse } from './helpers/diary-channel';
+import { designatedDiaryReaderId } from '../src/diary-reader';
 
 const submissionId = '456789012345678901';
 const channelId = '567890123456789012';
@@ -80,7 +81,7 @@ function mockDiscordReplies() {
 
 function channelScope() {
   return { guildId: discord.bindings.DISCORD_GUILD_ID, ownerId: discord.bindings.DISCORD_OWNER_ID,
-    readerId: '678901234567890123', channelId };
+    readerId: designatedDiaryReaderId, channelId };
 }
 
 function retryDisplay(customId: string, extra: Record<string, unknown> = {}) {
@@ -116,7 +117,8 @@ it('顯示失敗後由簽署的重試按鈕恢復，完成後再點不重送', a
 
 it.each([{ DISCORD_BOT_TOKEN: undefined }, { DISCORD_DIARY_CHANNEL_ID: undefined },
   { DISCORD_DIARY_READER_ID: undefined }, { DISCORD_DIARY_READER_ID: 'bad-id' },
-  { DISCORD_DIARY_READER_ID: '234567890123456789' }, { DISCORD_DIARY_READER_ID: '123456789012345678' }])(
+  { DISCORD_DIARY_READER_ID: '234567890123456789' }, { DISCORD_DIARY_READER_ID: '123456789012345678' },
+  { DISCORD_DIARY_READER_ID: '999999999999999999' }])(
   '沒有完整的日記頻道設定時，停止保存與重試', async (override) => {
     const { bindings, readDatabase, outbound } = unusedResources();
     for (const payload of [recordCommand(), formSubmission(), retryDisplay(`retry:submission:${submissionId}`)]) {
@@ -153,7 +155,7 @@ it('頻道有額外讀者時保留原文，修正權限後以新互動重試顯�
   expect(entry).toMatchObject({ originalContent: '今天的日記', displayStatus: 'pending' });
   expect(publish).not.toHaveBeenCalled();
   const reply = JSON.parse(String(update.mock.lastCall?.[1]?.body));
-  expect(reply.content).toContain('日記已保存，但無法確認日記頻道僅本人與 Bot 可讀');
+  expect(reply.content).toContain('日記已保存，但無法確認日記頻道僅你、指定閱讀者與此 Bot 可讀');
   const target = reply.components[0].components[0].custom_id;
   const retry = await send(retryDisplay(target), { DB: env.DB });
   await retry.settled();
@@ -955,7 +957,7 @@ async function send(payload: unknown, bindings: object = {}) {
   const ctx = createExecutionContext();
   const response = await worker.fetch(
     await discord.signedRequest(JSON.stringify(payload)),
-    { ...discord.bindings, DISCORD_DIARY_CHANNEL_ID: channelId, DISCORD_DIARY_READER_ID: '678901234567890123',
+    { ...discord.bindings, DISCORD_DIARY_CHANNEL_ID: channelId, DISCORD_DIARY_READER_ID: designatedDiaryReaderId,
       DISCORD_BOT_TOKEN: 'fake-bot-token', ...bindings },
     ctx,
   );
@@ -978,7 +980,7 @@ it('opens a multiline diary form with an optional date for the owner', async () 
 });
 
 it.each([
-  ['approved reader', { member: { user: { id: '678901234567890123' } } }],
+  ['approved reader', { member: { user: { id: designatedDiaryReaderId } } }],
   ['another user', { member: { user: { id: '789012345678901234' } } }],
   ['an administrator', { member: { user: { id: '789012345678901234' }, permissions: '8' } }],
   ['another guild', { guild_id: '890123456789012345' }],

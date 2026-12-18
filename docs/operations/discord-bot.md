@@ -85,7 +85,7 @@ npm run dev:production
 | DISCORD_APPLICATION_ID | 核對請求屬於哪個 Bot；各組 Worker 設定 |
 | DISCORD_OWNER_ID、DISCORD_GUILD_ID | 限定本人與指定 guild；各組 Worker 設定 |
 | DISCORD_DIARY_CHANNEL_ID | 只向這個私人文字頻道顯示；各組 Worker 設定 |
-| DISCORD_DIARY_READER_ID | 指定唯一額外閱讀者的 Discord 帳號 ID；兩組須填同一人且各自明確設定，不能替他開放日記指令 |
+| DISCORD_DIARY_READER_ID | 規格指定唯一額外閱讀者 `1358370042936561809` 的 Discord 帳號 ID；兩組都須填此 ID，不能替他開放日記指令 |
 | DISCORD_BOT_TOKEN | 日記發訊才需要的秘密；本機放各組 `.dev.vars`，雲端放對應 Worker secret |
 | DB | Wrangler 的 D1 binding，不是 token；各組對應自己的資料庫 |
 | DISCORD_TEST_*、DISCORD_PRODUCTION_* | 註冊用 APPLICATION_ID／GUILD_ID／BOT_TOKEN；根目錄 `.env.registration`，只供 Node 工具 |
@@ -104,7 +104,7 @@ npm run check:environments
 ```
 
 第一行使用追蹤的假 Discord 設定範例，但 Worker／D1 ID 仍取目前 Wrangler 設定，因此測試 D1 ID 可能是真值；第二行只讀各組實際 `.dev.vars` 與 `.env.registration`，檔案不存在就停止，不回退到範例或 process env。
-工具核對缺值、格式、兩組共用目標及 Worker／註冊設定不一致，輸出 Worker、application、guild、D1、頻道與閱讀者 ID，不輸出 token。這次兩組必須填同一名閱讀者，兩份檔案都必須明確填寫，且不能與 owner 或 Bot ID 相同。
+工具核對缺值、格式、指定閱讀者 ID、兩組共用目標及 Worker／註冊設定不一致，輸出 Worker、application、guild、D1、頻道與閱讀者 ID，不輸出 token。兩份檔案都必須明確填入規格指定的閱讀者 ID，且不能與 owner 或 Bot ID 相同。
 這是本機設定檢查；不驗證雲端 secret、token 真實身分、資料庫是否存在或頻道誰能閱讀，Stage 6 仍需核對。
 
 ## 單一指令註冊與 dry run
@@ -160,7 +160,7 @@ npm run register:record -- --env test
 | 未保存：D1 尚未設定／沒有資料表 | 核對該組 DB binding 與 migration，修復後重新送出 |
 | 保存結果未確認 | 保留原文，先用本次提交的重試按鈕查證，避免直接開新表單造成兩筆 |
 | 已保存但缺發言權限／無法存取頻道 | 核對該組頻道與 Bot 權限，修復後按「重試顯示」，不重填內容 |
-| 已保存但無法確認僅本人與 Bot 可讀 | 核對 everyone 拒絕、成員覆寫、伺服器擁有者及管理員角色，修復後重試顯示 |
+| 已保存但無法確認本人、指定閱讀者與 Bot 可讀 | 核對 everyone 拒絕、本人與指定閱讀者成員覆寫、該環境 Bot 的 managed role、伺服器擁有者及管理員角色，修復後重試顯示 |
 | 已保存但暫時無法讀取紀錄 | 保留保存事實；資料庫讀取故障稍後重試，每日額度用完則等重置，不重新填寫 |
 | 已保存但限流／免費額度不足 | 保留紀錄，等限制恢復後重試；儲存空間不足先評估匯出與清理，不自動刪日記 |
 | 部分訊息可能已送達 | 先查看日記頻道，再決定重試；無法保證跨系統永久只送一次 |
