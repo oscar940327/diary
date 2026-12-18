@@ -2,7 +2,7 @@
 
 依 [日記規格](specs/diary-entry-capture/spec.md)、[入口變更](specs/discord-command-access/spec.md) 與 [設計](design.md) 執行；本文件的六個編號分組就是 stages，不另開 tickets 或 ADR。
 
-目前 Stage 1–4 已實作，18/26 tasks；Stage 3 已知三項問題仍待 Stage 5 處理，不能視為完整 change 驗收通過。實作在 `change/capture-diary-entry`，保留工作區無關修改；每次 apply 只做使用者指定的 stages，完成後停止，不自行部署、commit 或 push。
+目前 Stage 1–5 已完成，21/26 tasks；Stage 5 雙軸 Change Review 確認三項 Must Fix，TDD 修正後第一輪 Follow-up 均通過，詳見 [review](review.md)。Stage 6 尚未執行，不能視為已部署或完整 change 驗收完成。實作在 `change/capture-diary-entry`，保留工作區無關修改；每次 apply 只做使用者指定的 stages，完成後停止，不自行部署、commit 或 push。
 
 依賴順序為 Stage 1 → 2 → 3 → 4 → 5 → 6。Stage 2 是表單到 D1 的中間成果，Stage 3 才完成頻道顯示；不能把中間成果當成完整日記功能或提前部署。
 
@@ -42,9 +42,10 @@
 
 ## 5. Independent Review
 
-- [ ] 5.1 Stage 1–4 完成後，在新 session 使用 `code-review`，固定比較 `main` 的實作前基準與實際 HEAD；由 Standards／Spec 兩個獨立角度審查，留下規範、需求與實作對照。
-- [ ] 5.2 同輪審查原始簽章、每次授權、SQL／提交去重、並行與過期鎖、分段／未知結果、秘密與日誌、環境隔離、回復及一句提示；確認沒有誤承諾永久只送一次或混入其他 change 的功能。
-- [ ] 5.3 修正阻擋問題時採 TDD 並重跑受影響檢查；記錄 findings、修正或無需修正的原因，通過後才勾選並進 Stage 6，不能只憑測試通過替代獨立審查。
+- [x] 5.1 Stage 1–4 完成後，在新 session 使用 `code-review`，固定比較 `main` 的實作前基準與實際 HEAD；由 Standards／Spec 兩個獨立角度審查，留下規範、需求與實作對照。
+- [x] 5.2 同輪審查原始簽章、每次授權、SQL／提交去重、並行與過期鎖、分段／未知結果、秘密與日誌、環境隔離、回復及一句提示；確認沒有誤承諾永久只送一次或混入其他 change 的功能。
+- [x] 5.3 修正阻擋問題時採 TDD 並重跑受影響檢查；記錄 findings、修正或無需修正的原因，通過後才勾選並進 Stage 6，不能只憑測試通過替代獨立審查。
+  - 2026-12-18：比較 `7d080882` 至實際 HEAD `d01c1954` 的完整 Stage 1–4；三項 Must Fix 已修正，第一輪 Standards／Spec Follow-up 均通過，無未解阻擋；279 tests、typecheck、兩組無秘密 dry-run build 通過。修正保留未提交，Stage 6 未執行；版本、findings、Red／Green 及限制見 [review](review.md)。
 
 ## 6. Live Acceptance and Data-safe Rollout
 

@@ -166,7 +166,7 @@ function diaryChannel(bindings: VerifiedBindings): DiaryChannel | null {
   const channelId = bindings.DISCORD_DIARY_CHANNEL_ID;
   const botToken = bindings.DISCORD_BOT_TOKEN;
   return isSnowflake(channelId) && typeof botToken === 'string' && /^\S+$/.test(botToken)
-    ? { guildId: bindings.DISCORD_GUILD_ID, channelId, botToken }
+    ? { guildId: bindings.DISCORD_GUILD_ID, ownerId: bindings.DISCORD_OWNER_ID, channelId, botToken }
     : null;
 }
 

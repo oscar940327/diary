@@ -9,7 +9,6 @@ const saveDeadlineMs = 12_000;
 const workDeadlineMs = 24_000; // 加上私人結果的 4 秒，仍低於 waitUntil 的 30 秒。
 const replyDeadlineMs = 4_000;
 const temporaryReplyStatuses = new Set([500, 502, 503, 504]);
-const privateLoadingFlags = InteractionResponseFlags.EPHEMERAL | (1 << 7); // Discord 的 LOADING 旗標
 const discordHeaders = {
   'content-type': 'application/json',
   'user-agent': `DiscordBot (https://github.com/oscar940327/diary, ${version})`,
@@ -57,7 +56,12 @@ export async function retryRecord(
         ? findEntryById(db, scope, selected.id)
         : findEntryBySubmission(db, { ...scope, submissionId: selected.id }), signal);
     } catch (error) {
-      return { content: unconfirmedSaveMessage(error), retry };
+      const content = selected.kind === 'entry'
+        ? isDailyQuotaError(error)
+          ? '日記已保存，但資料庫每日額度已用完，請在額度重置後重試顯示。'
+          : '日記已保存，但暫時無法讀取紀錄，請稍後重試顯示。'
+        : unconfirmedSaveMessage(error);
+      return { content, retry };
     }
     if (!entry) {
       return {
@@ -91,6 +95,7 @@ function displayFailureMessage(reason: DisplayFailure, uncertain: boolean): stri
   const [detail, nextStep] = {
     permission: ['機器人沒有頻道發言權限', '開啟權限後重試顯示'],
     channel: ['無法存取設定的日記頻道', '確認頻道與 Bot 權限後重試顯示'],
+    privacy: ['無法確認日記頻道僅本人與 Bot 可讀', '檢查頻道閱讀權限與伺服器管理員角色後重試顯示'],
     'rate-limit': ['Discord 暫時限制發送', '稍後重試顯示'],
     unknown: ['顯示失敗且原因暫不明', '稍後重試顯示'],
     timeout: ['顯示作業逾時', '稍後重試顯示'],
@@ -117,7 +122,7 @@ async function runRecordOperation(
   const signal = AbortSignal.timeout(workDeadlineMs);
   const token = encodeURIComponent(interaction.token);
   const replyUrl = `https://discord.com/api/v10/webhooks/${applicationId}/${token}/messages/@original`;
-  if (!(await acknowledgeRecord(interaction.id, token, replyUrl))) {
+  if (!(await acknowledgeRecord(interaction.id, token))) {
     console.error('RECORD_ACKNOWLEDGMENT_FAILED');
     return;
   }
@@ -184,7 +189,7 @@ async function readRetryAfterMs(response: Response): Promise<number | null> {
     : null;
 }
 
-async function acknowledgeRecord(interactionId: string, encodedToken: string, replyUrl: string): Promise<boolean> {
+async function acknowledgeRecord(interactionId: string, encodedToken: string): Promise<boolean> {
   try {
     const signal = AbortSignal.timeout(acknowledgmentDeadlineMs);
     const response = await fetch(`https://discord.com/api/v10/interactions/${interactionId}/${encodedToken}/callback`, {
@@ -197,21 +202,9 @@ async function acknowledgeRecord(interactionId: string, encodedToken: string, re
       redirect: 'error',
       signal,
     });
-    if (response.status === 204) return true;
-    if (response.status !== 400) return false;
-    const failure = await response.json<{ code?: unknown }>();
-    if (failure?.code !== 40060) return false;
-
-    // 重送時只在原本的回覆仍是私人「處理中」時繼續保存。
-    signal.throwIfAborted();
-    const original = await fetch(replyUrl, {
-      method: 'GET', headers: discordHeaders, cache: 'no-store', redirect: 'error', signal,
-    });
-    if (original.status !== 200) return false;
-    const message = await original.json<{ flags?: unknown }>();
-    const flags = message?.flags;
-    return typeof flags === 'number' && Number.isSafeInteger(flags) && flags >= 0
-      && (flags & privateLoadingFlags) === privateLoadingFlags;
+    // Discord 只接受一次初始確認；只有取得 204 的工作可更新這個 token 的結果。
+    // 40060 或結果不明都停止，不能憑 LOADING 快照接手，否則會有兩個回覆寫入者。
+    return response.status === 204;
   } catch {
     return false;
   }

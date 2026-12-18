@@ -129,11 +129,11 @@ HTTP 失敗只顯示狀態碼，網路失敗顯示通用提示；不轉印外部
 ## Stage 6：真實環境操作與人工驗收
 
 以下是未來操作步驟，不是 Stage 4 的執行紀錄。Stage 5 全 Change Review 通過，且各環境已有對應雲端操作授權後才開始。
-先修正已知隱私與回覆問題，不能因本機通過就直接使用真實日記。
+Stage 5 的修正與驗證見 [review](../../openspec/changes/capture-diary-entry/review.md)，不能因本機通過就直接使用真實日記。
 
 1. 核對當時免費方案與 D1 額度，不自動升級付費。記錄程式版本、兩組 Worker／Bot application／guild／D1 名稱與 ID／頻道 ID，不能記錄 token。
 2. 以 guild 安裝各組 Bot，scope 使用 `applications.commands` 及 `bot`，只給 View Channel、Send Messages；不要求 Administrator、Message Content intent 或讀取歷史訊息。指令需在使用頻道允許 Use Application Commands。
-3. 建立兩個獨立私人文字頻道，拒絕 `@everyone` 的 View Channel，只給本人及該環境 Bot 必要存取；核對分類同步、角色及成員覆寫，避免其他角色重新開放閱讀。伺服器管理員可繞過頻道覆寫，因此私人 guild 成員與管理權限也要一起檢查。以第二帳號確認不可讀；沒有第二帳號則明記未測，不假稱通過。
+3. 建立兩個獨立私人文字頻道，明確拒絕 `@everyone` 的 View Channel；只以成員覆寫給本人及該環境 Bot 必要存取，不以角色開放閱讀。伺服器擁有者必須是設定本人，所有角色都不能有 Administrator，包括尚未指派的角色。發送前會查頻道、Bot 本人、guild 擁有者及 roles，無法確認就停止顯示、保留已保存日記；不自動修改權限。這是保守配置，可能拒絕其他實際安全的配置。核對分類同步與成員覆寫，且檢查後不要再改成公開。以第二帳號確認不可讀；沒有第二帳號則明記未測，不假稱通過。
 4. 先核對測試 D1，再按授權建立／確認，填入真實 ID；確認 `migrations_dir` 指向新增型 SQL。遠端套用前列出 pending migrations，確認沒有 DROP、資料覆寫或錯誤目標。正式環境另需自己的資料匯出／還原點及授權。
 5. 更新兩組本機設定及註冊設定，跑 `check:environments` 和對應的註冊 dry run。將六項 Worker 設定上傳至該組，Bot token 必須當 secret；不要放進 Wrangler vars 或貼到驗收紀錄。
 6. 測試先行：完成對應 D1 migration、secret、Worker 部署與單一測試 `/record` 註冊，確認 Interactions Endpoint URL 為該 Worker 的 `/interactions`，原有 `/ping` 仍可用。
@@ -160,11 +160,15 @@ npm run register:record -- --env test
 | 未保存：D1 尚未設定／沒有資料表 | 核對該組 DB binding 與 migration，修復後重新送出 |
 | 保存結果未確認 | 保留原文，先用本次提交的重試按鈕查證，避免直接開新表單造成兩筆 |
 | 已保存但缺發言權限／無法存取頻道 | 核對該組頻道與 Bot 權限，修復後按「重試顯示」，不重填內容 |
+| 已保存但無法確認僅本人與 Bot 可讀 | 核對 everyone 拒絕、成員覆寫、伺服器擁有者及管理員角色，修復後重試顯示 |
+| 已保存但暫時無法讀取紀錄 | 保留保存事實；資料庫讀取故障稍後重試，每日額度用完則等重置，不重新填寫 |
 | 已保存但限流／免費額度不足 | 保留紀錄，等限制恢復後重試；儲存空間不足先評估匯出與清理，不自動刪日記 |
 | 部分訊息可能已送達 | 先查看日記頻道，再決定重試；無法保證跨系統永久只送一次 |
 | 私人回覆也未送達／按鈕已不可用 | 保留原文及提交時間，核對 D1 狀態與安全原因碼，先查證再決定補送，不盲目重填 |
 
 重試只載入原有 Entry，不建立新紀錄；已確認成功的片段不重送。按鈕的新互動用新 token，不依賴舊的互動 token。
+
+同一互動只有 callback 取得 204 的工作更新私人結果，40060 的重送不接手。若初次確認已被 Discord 接受但回應遺失，可能沒有保存且一直處理中；同互動重播不能恢復未保存草稿，也不保證出現重試按鈕。請保留原文並確認資料狀態，避免直接重填造成重複。既有 Entry 有可用按鈕時，以新按鈕互動重試。
 `waitUntil` 是有限時間的背景工作，不是可靠佇列；Worker 中斷或 Discord 長期失敗時無法保證通知一定到達。
 沒有按鈕時本版尚無使用者查詢／補送指令，人工查證屬後續授權操作，不在 Stage 4 自動執行。
 
@@ -202,7 +206,7 @@ npm run register:record -- --env test
 | 長文部分失敗後重試 | entry-display.test.ts：部分送達後只補送；record.test.ts：重試恢復 |
 | 重複點擊、同時點擊或已完成 | record.test.ts：完成後再點、兩次重試；entry-display.test.ts：並行發送 |
 | 重啟後恢復 | entry-display.test.ts：逾期工作接手、進度寫入中斷；人工記錄真實中斷限制 |
-| 查不到日記或設定無法使用 | record.test.ts：查既有資料、缺少 binding／設定；已保存後查詢失敗的誤報仍待修正 |
+| 查不到日記或設定無法使用 | record.test.ts：查既有資料、缺少 binding／設定、已保存查詢故障／額度／逾時；submission 保留未確認狀態 |
 
 | discord-command-access 情境 | 自動測試／未來人工 |
 | --- | --- |
@@ -225,8 +229,8 @@ npm run register:record -- --env test
 | 測試資料與發送目標隔離 | tooling/check-environments.test.ts、environments.test.ts；record.test.ts：其他環境拒絕；人工核對雲端獨立目標 |
 | 新增記錄指令 | tooling/register-ping.test.ts：registers only /record、record dry run；人工確認 /ping 保留 |
 
-Stage 3 已知的頻道閱讀權限未確認、同一互動重送可能覆蓋私人結果、Entry 重試查詢失敗誤報保存狀態仍未結案。
-上述測試位置代表已有證據的範圍，不代表這三項已通過；完整 Change Review 及必要修正留在 Stage 5，未通過不能進部署驗收。
+Stage 3 的三項既有問題由 Stage 5 審查及回歸測試處理，處置與 Follow-up 結果以 [review](../../openspec/changes/capture-diary-entry/review.md) 為準。
+頻道隱私另有 entry-display.test.ts 的覆寫、管理員、資料畸形及查詢失敗案例；record.test.ts 驗證同互動晚到 busy 不覆蓋結果，以及權限修復後以新互動補送。上述證據不代表真實 Discord 人工驗收完成。
 
 ## 本機驗證紀錄
 

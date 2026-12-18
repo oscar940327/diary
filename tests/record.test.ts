@@ -5,6 +5,7 @@ import worker from '../src/index';
 import { findEntryBySubmission } from '../src/entry-storage';
 import { validateRecordInput } from '../src/record-input';
 import { createDiscordFixture } from './helpers/discord';
+import { privateChannel, privacyResponse } from './helpers/diary-channel';
 
 const submissionId = '456789012345678901';
 const channelId = '567890123456789012';
@@ -62,11 +63,11 @@ function mockDiscordReplies() {
   const acknowledge = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
   const readOriginal = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 404 }));
   const update = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
-  const channel = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({
-    id: channelId, guild_id: discord.bindings.DISCORD_GUILD_ID, type: 0,
-  }));
+  const channel = vi.fn<typeof fetch>().mockImplementation(async () => Response.json(privateChannel(channelScope())));
   const publish = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({ id: '67890', channel_id: channelId }));
   vi.spyOn(globalThis, 'fetch').mockImplementation((url, request) => {
+    const metadata = privacyResponse(url, channelScope());
+    if (metadata) return Promise.resolve(metadata);
     if (url === `https://discord.com/api/v10/channels/${channelId}/messages`) return publish(url, request);
     if (url === `https://discord.com/api/v10/channels/${channelId}`) return channel(url, request);
     if (request?.method === 'POST') return acknowledge(url, request);
@@ -75,6 +76,10 @@ function mockDiscordReplies() {
     throw new Error('Unexpected outbound request');
   });
   return { acknowledge, readOriginal, update, channel, publish };
+}
+
+function channelScope() {
+  return { guildId: discord.bindings.DISCORD_GUILD_ID, ownerId: discord.bindings.DISCORD_OWNER_ID, channelId };
 }
 
 function retryDisplay(customId: string, extra: Record<string, unknown> = {}) {
@@ -131,6 +136,28 @@ it('核對到其他 guild 的頻道時，已保存的原文不能發出', async 
   expect(JSON.parse(String(update.mock.lastCall?.[1]?.body)).content).toContain('無法存取設定的日記頻道');
 });
 
+it('頻道有額外讀者時保留原文，修正權限後以新互動重試顯示', async () => {
+  await freshDatabase();
+  const { channel, publish, update } = mockDiscordReplies();
+  const exposed = privateChannel(channelScope());
+  exposed.permission_overwrites.push({ id: '999', type: 0, allow: '1024', deny: '0' });
+  channel.mockResolvedValueOnce(Response.json(exposed));
+  const first = await send(formSubmission(), { DB: env.DB });
+  await first.settled();
+  const entry = await savedEntry();
+  expect(entry).toMatchObject({ originalContent: '今天的日記', displayStatus: 'pending' });
+  expect(publish).not.toHaveBeenCalled();
+  const reply = JSON.parse(String(update.mock.lastCall?.[1]?.body));
+  expect(reply.content).toContain('日記已保存，但無法確認日記頻道僅本人與 Bot 可讀');
+  const target = reply.components[0].components[0].custom_id;
+  const retry = await send(retryDisplay(target), { DB: env.DB });
+  await retry.settled();
+  expect(await savedEntry()).toMatchObject({ id: entry?.id, displayStatus: 'sent' });
+  expect(publish).toHaveBeenCalledTimes(1);
+  expect(channel).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(String(update.mock.lastCall?.[1]?.body)).content).toBe('日記已保存並已顯示。');
+});
+
 it.each([
   { member: { user: { id: '999' } }, guild_id: undefined },
   { guild_id: '999' },
@@ -152,6 +179,49 @@ it('重試本次提交時只查既有資料，沒有紀錄便停止', async () =
   expect(await savedEntry()).toBeNull();
   expect(publish).not.toHaveBeenCalled();
   expect(JSON.parse(String(update.mock.lastCall?.[1]?.body)).content).toContain('找不到這次提交');
+});
+
+it.each(['連線失敗', `D1_ERROR: ${readQuotaError}`])('已保存日記的重試查詢失敗仍保留保存事實：%s', async reason => {
+  await freshDatabase();
+  const { publish, update } = mockDiscordReplies();
+  publish.mockResolvedValueOnce(Response.json({ code: 50013 }, { status: 403 }));
+  const first = await send(formSubmission(), { DB: env.DB });
+  await first.settled();
+  const entry = await savedEntry();
+  if (!entry) throw new Error('未保存測試日記');
+  const db = { prepare() { throw new Error(reason); } };
+  const retry = await send(retryDisplay(`retry:entry:${entry.id}`), { DB: db });
+  await retry.settled();
+  const reply = JSON.parse(String(update.mock.lastCall?.[1]?.body));
+  expect(reply.content).toContain('日記已保存');
+  expect(reply.content).toContain(reason.includes('daily') ? '每日額度已用完' : '暫時無法讀取');
+  expect(reply.content).not.toContain('保存結果未確認');
+  expect(reply.components[0].components[0].custom_id).toBe(`retry:entry:${entry.id}`);
+  expect(publish).toHaveBeenCalledTimes(1);
+  expect(await savedEntry()).toEqual(entry);
+});
+
+it.each(['entry', 'submission'] as const)('重試 %s 查詢逾時保留對應的保存狀態', async kind => {
+  await freshDatabase();
+  const { update, publish } = mockDiscordReplies();
+  publish.mockResolvedValueOnce(Response.json({ code: 50013 }, { status: 403 }));
+  const first = await send(formSubmission(), { DB: env.DB });
+  await first.settled();
+  const entry = await savedEntry();
+  const query = Promise.withResolvers<null>();
+  const db = { prepare: () => ({ bind: () => ({ first: () => query.promise }) }) };
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => timeout(ms === 24_000 ? 30 : ms));
+  try {
+    const retry = await send(retryDisplay(`retry:${kind}:${kind === 'entry' ? entry?.id : submissionId}`), { DB: db });
+    await retry.settled();
+    const { content } = JSON.parse(String(update.mock.lastCall?.[1]?.body));
+    expect(content).toContain(kind === 'entry' ? '日記已保存，但暫時無法讀取紀錄' : '保存結果未確認');
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(await savedEntry()).toEqual(entry);
+  } finally {
+    query.resolve(null);
+  }
 });
 
 it('重試不會讀出或發送其他環境、擁有者的紀錄', async () => {
@@ -307,7 +377,7 @@ it('never starts a D1 write when the Discord acknowledgment times out', async ()
   expect(errors.mock.calls).toEqual([['RECORD_ACKNOWLEDGMENT_FAILED']]);
 });
 
-it('recovers a missed save when Discord confirms the replay already has a private deferred reply', async () => {
+it('確認回應遺失後，同一互動重送不接手未知工作的私人回覆', async () => {
   await freshDatabase();
   const { acknowledge, readOriginal, update } = mockDiscordReplies();
   acknowledge
@@ -324,13 +394,61 @@ it('recovers a missed save when Discord confirms the replay already has a privat
 
   const replay = await send(submission, { DB: env.DB });
   await replay.settled();
-  const url = 'https://discord.com/api/v10/webhooks/123456789012345678/test-interaction-token/messages/@original';
-  expect(readOriginal).toHaveBeenCalledExactlyOnceWith(url, expect.objectContaining({ method: 'GET' }));
-  expect(readOriginal.mock.lastCall?.[1]?.signal).toBe(acknowledge.mock.lastCall?.[1]?.signal);
-  expect(update).toHaveBeenCalledExactlyOnceWith(url, expect.objectContaining({ method: 'PATCH' }));
-  expect(JSON.parse(String(update.mock.lastCall?.[1]?.body))).toHaveProperty('content', '日記已保存並已顯示。');
-  expect(await savedEntry()).toMatchObject({ originalContent: '今天的日記' });
-  expect(errors.mock.calls).toEqual([['RECORD_ACKNOWLEDGMENT_FAILED']]);
+  expect(readOriginal).not.toHaveBeenCalled();
+  expect(update).not.toHaveBeenCalled();
+  expect(await savedEntry()).toBeNull();
+  expect(errors.mock.calls).toEqual([['RECORD_ACKNOWLEDGMENT_FAILED'], ['RECORD_ACKNOWLEDGMENT_FAILED']]);
+});
+
+it.each(['form', 'retry'])('同一 %s 互動重送不得以較晚的忙碌回覆覆蓋最終結果', async kind => {
+  await freshDatabase();
+  const { acknowledge, readOriginal, update, channel, publish } = mockDiscordReplies();
+  let payload = formSubmission();
+  if (kind === 'retry') {
+    publish.mockResolvedValueOnce(Response.json({ code: 50013 }, { status: 403 }));
+    const setup = await send(payload, { DB: env.DB });
+    await setup.settled();
+    const entry = await savedEntry();
+    payload = retryDisplay(`retry:entry:${entry?.id}`) as typeof payload;
+    update.mockClear();
+  }
+  acknowledge.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(Response.json({ code: 40060 }, { status: 400 }));
+  readOriginal.mockResolvedValueOnce(Response.json({ flags: 192 }));
+  const channelStarted = Promise.withResolvers<void>();
+  const channelGate = Promise.withResolvers<void>();
+  channel.mockImplementationOnce(async () => {
+    channelStarted.resolve();
+    await channelGate.promise;
+    return Response.json(privateChannel(channelScope()));
+  });
+  const busyStarted = Promise.withResolvers<void>();
+  const busyGate = Promise.withResolvers<void>();
+  let visible = '';
+  update.mockImplementation(async (_url, request) => {
+    const { content } = JSON.parse(String(request?.body));
+    if (content.includes('正在處理')) {
+      busyStarted.resolve();
+      await busyGate.promise;
+    }
+    visible = content;
+    return new Response(null, { status: 204 });
+  });
+  const first = await send(payload, { DB: env.DB });
+  await channelStarted.promise;
+  const duplicate = await send(payload, { DB: env.DB });
+  const duplicateDone = duplicate.settled();
+  try {
+    await Promise.race([busyStarted.promise, duplicateDone]);
+    channelGate.resolve();
+    await first.settled();
+  } finally {
+    channelGate.resolve();
+    busyGate.resolve();
+    await duplicateDone;
+  }
+  expect(visible).toBe('日記已保存並已顯示。');
+  expect(update).toHaveBeenCalledTimes(1);
 });
 
 it.each([
@@ -348,7 +466,7 @@ it.each([
   const { settled } = await send(formSubmission(), { DB: { prepare } });
   await settled();
 
-  expect(readOriginal).toHaveBeenCalledTimes(1);
+  expect(readOriginal).not.toHaveBeenCalled();
   expect(prepare).not.toHaveBeenCalled();
   expect(update).not.toHaveBeenCalled();
   expect(errors.mock.calls).toEqual([['RECORD_ACKNOWLEDGMENT_FAILED']]);

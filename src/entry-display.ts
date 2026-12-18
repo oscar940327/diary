@@ -1,7 +1,7 @@
 import { version } from '../package.json';
 
-export type DiaryChannel = { guildId: string; channelId: string; botToken: string };
-export type DisplayFailure = 'permission' | 'channel' | 'rate-limit' | 'uncertain' | 'unknown' | 'timeout';
+export type DiaryChannel = { guildId: string; ownerId: string; channelId: string; botToken: string };
+export type DisplayFailure = 'permission' | 'channel' | 'privacy' | 'rate-limit' | 'uncertain' | 'unknown' | 'timeout';
 type Failure = { ok: false; reason: DisplayFailure };
 const discordApi = 'https://discord.com/api/v10';
 
@@ -30,10 +30,49 @@ export async function verifyDiaryChannel(
   try {
     const response = await channelRequest(target, '', signal);
     if (!response.ok) return failure(response, false);
-    const channel = await response.json<{ id?: unknown; guild_id?: unknown; type?: unknown }>();
-    return channel?.id === target.channelId && channel.guild_id === target.guildId && channel.type === 0
-      ? { ok: true, channel: target }
-      : { ok: false, reason: 'channel' };
+    const channel = await response.json<{
+      id?: unknown; guild_id?: unknown; type?: unknown; permission_overwrites?: unknown;
+    }>();
+    if (channel?.id !== target.channelId || channel.guild_id !== target.guildId || channel.type !== 0) {
+      return { ok: false, reason: 'channel' };
+    }
+    const overwrites = channel.permission_overwrites;
+    if (!Array.isArray(overwrites) || !overwrites.some(overwrite => overwrite?.id === target.guildId
+      && overwrite.type === 0 && permissionBits(overwrite.deny) !== null
+      && (BigInt(overwrite.deny) & 1024n) !== 0n)) {
+      return { ok: false, reason: 'privacy' };
+    }
+    const identity = await discordRequest(target, '/users/@me', signal);
+    if (!identity.ok) return failure(identity, false);
+    const bot = await identity.json<{ id?: unknown; bot?: unknown }>();
+    if (typeof bot?.id !== 'string' || !/^[1-9]\d{0,19}$/.test(bot.id) || bot.bot !== true
+      || bot.id === target.ownerId || !overwrites.every(overwrite => {
+        if (!overwrite || typeof overwrite.id !== 'string' || !/^[1-9]\d{0,19}$/.test(overwrite.id)
+          || (overwrite.type !== 0 && overwrite.type !== 1)) return false;
+        const allow = permissionBits(overwrite.allow);
+        const deny = permissionBits(overwrite.deny);
+        return allow !== null && deny !== null && (allow & deny) === 0n
+          && ((allow & 1024n) === 0n || (overwrite.type === 1
+            && (overwrite.id === target.ownerId || overwrite.id === bot.id)));
+      })) return { ok: false, reason: 'privacy' };
+    // 管理員與伺服器擁有者可繞過頻道覆寫。保守拒絕所有管理員角色，
+    // 包含未指派的角色，避免列舉成員或依賴 privileged intent。
+    const guildPath = `/guilds/${encodeURIComponent(target.guildId)}`;
+    const [guildResponse, rolesResponse] = await Promise.all([
+      discordRequest(target, guildPath, signal), discordRequest(target, `${guildPath}/roles`, signal),
+    ]);
+    if (!guildResponse.ok) return failure(guildResponse, false);
+    if (!rolesResponse.ok) return failure(rolesResponse, false);
+    const guild = await guildResponse.json<{ id?: unknown; owner_id?: unknown }>();
+    const roles = await rolesResponse.json<unknown>();
+    if (guild?.id !== target.guildId || guild.owner_id !== target.ownerId || !Array.isArray(roles)
+      || !roles.some(role => role?.id === target.guildId)
+      || !roles.every(role => {
+        const permissions = permissionBits(role?.permissions);
+        return typeof role?.id === 'string' && /^[1-9]\d{0,19}$/.test(role.id)
+          && permissions !== null && (permissions & 8n) === 0n;
+      })) return { ok: false, reason: 'privacy' };
+    return { ok: true, channel: target };
   } catch {
     return { ok: false, reason: signal.aborted ? 'timeout' : 'unknown' };
   }
@@ -58,8 +97,16 @@ export async function sendEntryMessage(
 }
 
 function channelRequest(target: DiaryChannel, path: string, signal: AbortSignal, body?: string): Promise<Response> {
+  return discordRequest(target, `/channels/${encodeURIComponent(target.channelId)}${path}`, signal, body);
+}
+
+function permissionBits(value: unknown): bigint | null {
+  return typeof value === 'string' && /^\d+$/.test(value) ? BigInt(value) : null;
+}
+
+function discordRequest(target: DiaryChannel, path: string, signal: AbortSignal, body?: string): Promise<Response> {
   signal.throwIfAborted();
-  return fetch(`${discordApi}/channels/${encodeURIComponent(target.channelId)}${path}`, {
+  return fetch(`${discordApi}${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
       'content-type': 'application/json',

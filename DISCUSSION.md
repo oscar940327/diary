@@ -34,8 +34,8 @@
 - 沒有第二帳號，人工拒絕檢查未執行，已有後端自動測試證據；未實際演練 rollback，回復步驟與版本已核對。
 - 11 月 5 日「明細未同步」的本人確認與結案紀錄保留為歷史，不再作為目前缺漏；新增的合併前複查見 [review.md](openspec/changes/archive/2026-11-18-bootstrap-discord-bot/review.md)。
 - `bootstrap-discord-bot` 已於 2026-11-18 歸檔至 `openspec/changes/archive/2026-11-18-bootstrap-discord-bot/`，能力規格同步至 `openspec/specs/discord-command-access/spec.md`；歸檔 PR #4 已合併，本機 main 已同步。
-- `capture-diary-entry` 已實作 Stage 1–4，進度 18/26；Stage 4 以乾淨副本通過 252 tests、typecheck、三組 local migration、兩組打包及四次註冊 dry run。Discord 使用模擬回應，真實頻道與雲端 D1 留待部署驗收。其餘六個 change 維持提案大綱。
-- 12 月 17 日核對本機程式，Stage 3 上次審查的頻道隱私檢查、同互動重送覆蓋私人結果、重試查詢失敗時誤報保存狀態三項仍待修正；tasks 勾選代表既有實作進度，驗收仍有缺口。
+- `capture-diary-entry` 已完成 Stage 1–5，進度 21/26；Stage 5 從實作前基準 `7d080882` 審查實際 HEAD `d01c1954`，Standards／Spec 各確認相同三項 Must Fix，TDD 修正後第一輪 Follow-up 均通過。279 tests、typecheck、兩組無秘密 dry-run build 通過，修正未提交；詳見 [review](openspec/changes/capture-diary-entry/review.md)。其餘六個 change 維持提案大綱。
+- 頻道隱私採本人／Bot 成員閱讀白名單、本人為 guild owner、拒絕所有管理員角色的保守檢查；同互動僅 callback 204 的工作更新結果，40060 不接手；Entry 重試查詢失敗保留已保存狀態。真實 Discord／雲端 D1、手機／電腦及第二帳號人工驗收仍待 Stage 6，未部署。
 
 ## 尚待決定
 
@@ -48,7 +48,7 @@
 
 - 下次開發開始時，提醒使用者可以選用 `guide-me` 逐步實作，是否啟用由使用者決定。入口見 [AGENTS.md](AGENTS.md)。
 
-- 本輪依使用者指定完成 Stage 4，由 Agent 實作與測試，再用 `guide-me` 閱讀 2–3 個核心函式，一次講一個並等待回應。下一階段是 Stage 5 的完整 Change Review，並處理三項既有問題；未通過前不進部署驗收。詳見 [tasks](openspec/changes/capture-diary-entry/tasks.md)。
+- 本輪依使用者指定只完成 Stage 5 並停下；不部署、commit 或 push。Stage 6 由使用者另行指定及授權，真實操作與資料保護條件見 [tasks](openspec/changes/capture-diary-entry/tasks.md)，不以本機通過當作已上線。
 - 操作見 [Discord Bot 文件](docs/operations/discord-bot.md)，歷史與最新補記見 [討論索引](docs/discussions/README.md)。
 
 ## 討論文件維護
