@@ -20,6 +20,7 @@ type DiscordSettings = {
 export type DiscordBindings = Partial<DiscordSettings> & {
   DB?: D1Database;
   DISCORD_DIARY_CHANNEL_ID?: string;
+  DISCORD_DIARY_READER_ID?: string;
   DISCORD_BOT_TOKEN?: string;
 };
 type VerifiedBindings = DiscordBindings & DiscordSettings;
@@ -164,9 +165,12 @@ function commandResponse(data: CommandData): DiscordResponse {
 
 function diaryChannel(bindings: VerifiedBindings): DiaryChannel | null {
   const channelId = bindings.DISCORD_DIARY_CHANNEL_ID;
+  const readerId = bindings.DISCORD_DIARY_READER_ID;
   const botToken = bindings.DISCORD_BOT_TOKEN;
-  return isSnowflake(channelId) && typeof botToken === 'string' && /^\S+$/.test(botToken)
-    ? { guildId: bindings.DISCORD_GUILD_ID, ownerId: bindings.DISCORD_OWNER_ID, channelId, botToken }
+  return isSnowflake(channelId) && isSnowflake(readerId)
+    && readerId !== bindings.DISCORD_OWNER_ID && readerId !== bindings.DISCORD_APPLICATION_ID
+    && typeof botToken === 'string' && /^\S+$/.test(botToken)
+    ? { guildId: bindings.DISCORD_GUILD_ID, ownerId: bindings.DISCORD_OWNER_ID, readerId, channelId, botToken }
     : null;
 }
 
@@ -198,7 +202,7 @@ function handleRetry(interaction: Record<string, unknown>, bindings: VerifiedBin
   const db = bindings.DB;
   const channel = diaryChannel(bindings);
   if (!db || !channel) {
-    return { status: 200, response: privateMessage('無法重試顯示，請確認目前環境的日記資料庫、頻道與 Bot 設定後再試。') };
+    return { status: 200, response: privateMessage('無法重試顯示，請確認目前環境的日記資料庫、頻道、閱讀者與 Bot 設定後再試。') };
   }
   return { status: 202, capture: () => retryRecord(db, scope(bindings), target, { id, token }, channel) };
 }
@@ -236,7 +240,7 @@ function handleRecordSubmission(
   }
   const channel = diaryChannel(bindings);
   if (!channel) {
-    return { status: 200, response: privateMessage('日記未保存，請確認日記頻道與 Bot 設定後再送出。') };
+    return { status: 200, response: privateMessage('日記未保存，請確認日記頻道、閱讀者與 Bot 設定後再送出。') };
   }
 
   const submission = {
@@ -321,7 +325,7 @@ export async function receiveDiscordInteraction(
       return { status: 200, response: privateMessage(message) };
     }
     if (!diaryChannel(bindings)) {
-      return { status: 200, response: privateMessage('日記功能尚未設定，請確認日記頻道與 Bot 設定後再執行 /record。') };
+      return { status: 200, response: privateMessage('日記功能尚未設定，請確認日記頻道、閱讀者與 Bot 設定後再執行 /record。') };
     }
     return { status: 200, response: recordForm(interaction.id) };
   }

@@ -76,9 +76,8 @@ npm run dev:production
 | 測試 Bot | `environments/test/wrangler.jsonc` | 同目錄 `.dev.vars` | diary-test |
 | 正式 Bot | `environments/production/wrangler.jsonc` | 同目錄 `.dev.vars` | diary-production |
 
-兩組 Worker、D1 ID／名稱、Bot application、公開金鑰、token、日記頻道各自獨立；擁有者與私人 guild 可以共用。
-設定中的 D1 UUID 是不同的假值，`remote: false` 防止本機開發使用遠端 binding；它不會禁止另行執行部署或 `--remote`，操作時仍須核對授權及目標。
-真實 D1 尚未在本 change 建立；Stage 6 核對真實名稱／ID 後才替換，不拿假 ID 部署。
+兩組 Worker、D1 ID／名稱、Bot application、公開金鑰、token、日記頻道各自獨立；擁有者、指定閱讀者與 guild 可以共用。
+2026-12-19 測試 D1 已建立並換入測試設定；正式設定仍是假 UUID。`remote: false` 防止本機開發使用遠端 binding；它不會禁止另行執行部署或 `--remote`，操作時仍須核對授權及目標。不拿正式假 ID 部署。
 
 | 設定 | 用途與位置 |
 | --- | --- |
@@ -86,13 +85,14 @@ npm run dev:production
 | DISCORD_APPLICATION_ID | 核對請求屬於哪個 Bot；各組 Worker 設定 |
 | DISCORD_OWNER_ID、DISCORD_GUILD_ID | 限定本人與指定 guild；各組 Worker 設定 |
 | DISCORD_DIARY_CHANNEL_ID | 只向這個私人文字頻道顯示；各組 Worker 設定 |
+| DISCORD_DIARY_READER_ID | 指定唯一額外閱讀者的 Discord 帳號 ID；兩組須填同一人且各自明確設定，不能替他開放日記指令 |
 | DISCORD_BOT_TOKEN | 日記發訊才需要的秘密；本機放各組 `.dev.vars`，雲端放對應 Worker secret |
 | DB | Wrangler 的 D1 binding，不是 token；各組對應自己的資料庫 |
 | DISCORD_TEST_*、DISCORD_PRODUCTION_* | 註冊用 APPLICATION_ID／GUILD_ID／BOT_TOKEN；根目錄 `.env.registration`，只供 Node 工具 |
 | Cloudflare 憑證 | 操作者的登入／秘密管理環境，不放進 repo |
 
 同一環境的 Worker token 與註冊 token 應屬於同一個 Bot；兩個環境不能共用 token。
-`/ping` 和協定 PING 不需要 DB、日記頻道或 Bot token；日記設定缺少時只停止日記操作。
+`/ping` 和協定 PING 不需要 DB、日記頻道、閱讀者 ID 或 Bot token；日記設定缺少時只停止日記操作。
 Wrangler 只讀選定目錄的 `.dev.vars`，不從根目錄或另一組補值。不要另外加入共用 `.env` 或啟用 `CLOUDFLARE_INCLUDE_PROCESS_ENV=true`。
 `.dev.vars`、`.env.registration`、本機 DB 與打包產物都忽略；範例只能放假值，本機秘密也不會自動上傳至 Worker。
 
@@ -103,8 +103,8 @@ npm run check:environments -- --examples
 npm run check:environments
 ```
 
-第一行只讀追蹤的假值範例；第二行只讀各組實際 `.dev.vars` 與 `.env.registration`，檔案不存在就停止，不回退到範例或 process env。
-工具核對缺值、格式、兩組共用目標及 Worker／註冊設定不一致，輸出 Worker、application、guild、D1 與頻道 ID，不輸出 token。
+第一行使用追蹤的假 Discord 設定範例，但 Worker／D1 ID 仍取目前 Wrangler 設定，因此測試 D1 ID 可能是真值；第二行只讀各組實際 `.dev.vars` 與 `.env.registration`，檔案不存在就停止，不回退到範例或 process env。
+工具核對缺值、格式、兩組共用目標及 Worker／註冊設定不一致，輸出 Worker、application、guild、D1、頻道與閱讀者 ID，不輸出 token。這次兩組必須填同一名閱讀者，兩份檔案都必須明確填寫，且不能與 owner 或 Bot ID 相同。
 這是本機設定檢查；不驗證雲端 secret、token 真實身分、資料庫是否存在或頻道誰能閱讀，Stage 6 仍需核對。
 
 ## 單一指令註冊與 dry run
@@ -128,21 +128,21 @@ HTTP 失敗只顯示狀態碼，網路失敗顯示通用提示；不轉印外部
 
 ## Stage 6：真實環境操作與人工驗收
 
-以下是未來操作步驟，不是 Stage 4 的執行紀錄。Stage 5 全 Change Review 通過，且各環境已有對應雲端操作授權後才開始。
-Stage 5 的修正與驗證見 [review](../../openspec/changes/capture-diary-entry/review.md)，不能因本機通過就直接使用真實日記。
+以下是分階段操作步驟，不是 Stage 4 的執行紀錄。測試 D1 的建立與 `0001` migration 已在 2026-12-19 完成，詳見 [驗收紀錄](../../openspec/changes/capture-diary-entry/acceptance.md)；尚未上傳 secret、部署或註冊 `/record`。新增閱讀者行為須完成 Stage 5.4 獨立審查，再恢復部署驗收。
+Stage 5 舊版的修正與驗證見 [review](../../openspec/changes/capture-diary-entry/review.md)，不能因本機通過就直接使用真實日記。
 
 1. 核對當時免費方案與 D1 額度，不自動升級付費。記錄程式版本、兩組 Worker／Bot application／guild／D1 名稱與 ID／頻道 ID，不能記錄 token。
 2. 以 guild 安裝各組 Bot，scope 使用 `applications.commands` 及 `bot`，只給 View Channel、Send Messages；不要求 Administrator、Message Content intent 或讀取歷史訊息。指令需在使用頻道允許 Use Application Commands。
-3. 建立兩個獨立私人文字頻道，明確拒絕 `@everyone` 的 View Channel；只以成員覆寫給本人及該環境 Bot 必要存取，不以角色開放閱讀。伺服器擁有者必須是設定本人，所有角色都不能有 Administrator，包括尚未指派的角色。發送前會查頻道、Bot 本人、guild 擁有者及 roles，無法確認就停止顯示、保留已保存日記；不自動修改權限。這是保守配置，可能拒絕其他實際安全的配置。核對分類同步與成員覆寫，且檢查後不要再改成公開。以第二帳號確認不可讀；沒有第二帳號則明記未測，不假稱通過。
+3. 建立兩個獨立私人文字頻道，明確拒絕 `@everyone` 的 View Channel；成員覆寫只允許本人、指定閱讀者與該環境 Bot。對應 Bot 的角色只有在 Discord 回傳 `managed: true` 且 `tags.bot_id` 為該 Bot 時可允許閱讀；一般角色與其他成員仍不得開放。伺服器擁有者必須是設定本人，所有角色都不能有 Administrator，包括尚未指派的角色。發送前會查頻道、Bot 本人、guild 擁有者及 roles，無法確認就停止顯示、保留已保存日記；不自動修改權限。核對分類同步與成員覆寫，且檢查後不要再改成公開。以指定閱讀者確認可讀但不能用指令，再用未列名帳號確認不可讀；缺少帳號則明記未測，不假稱通過。
 4. 先核對測試 D1，再按授權建立／確認，填入真實 ID；確認 `migrations_dir` 指向新增型 SQL。遠端套用前列出 pending migrations，確認沒有 DROP、資料覆寫或錯誤目標。正式環境另需自己的資料匯出／還原點及授權。
-5. 更新兩組本機設定及註冊設定，跑 `check:environments` 和對應的註冊 dry run。將六項 Worker 設定上傳至該組，Bot token 必須當 secret；不要放進 Wrangler vars 或貼到驗收紀錄。
+5. 更新兩組本機設定及註冊設定，跑 `check:environments` 和對應的註冊 dry run。將七項 Worker 設定上傳至該組，Bot token 必須當 secret；不要放進 Wrangler vars 或貼到驗收紀錄。本輪只操作測試環境，正式設定及上傳留待 6.4。
 6. 測試先行：完成對應 D1 migration、secret、Worker 部署與單一測試 `/record` 註冊，確認 Interactions Endpoint URL 為該 Worker 的 `/interactions`，原有 `/ping` 仍可用。
-7. 手機與電腦各驗證：開啟／取消表單不存資料；空白日期使用台北今天；補寫、未來日期拒絕；4,000 UTF-16 單位（emoji 常占 2 單位）；同日多筆、長文分段、關閉通知及預覽。操作回覆僅本人可見，原文只在該組私人日記頻道。
+7. 手機與電腦各驗證：開啟／取消表單不存資料；空白日期使用台北今天；補寫、未來日期拒絕；4,000 UTF-16 單位（emoji 常占 2 單位）；同日多筆、長文分段、關閉通知及預覽。操作回覆僅本人可見，原文只在該組日記頻道供本人、指定閱讀者與對應 Bot 閱讀。
 8. 從另一文字頻道記錄仍顯示到指定日記頻道；以可控的 Bot 發言權限失敗驗證「已保存」及重試按鈕，恢復權限後只補未確認片段；再次點擊已完成項目不多發訊息。不得為測試把頻道改成公開。其他帳號、錯誤 guild／私訊均不可執行。
 9. 測試通過、正式操作另有授權後，重新核對正式目標與備份，再對正式環境重做必要操作與驗收；測試資料不能出現在正式環境。
 10. 留下時間、版本、migration、環境、預期／實際結果與人工未測。缺第二帳號、未演練還原或未驗證的功能如實記錄，不把自動測試冒充人工通過。
 
-下面僅示範未來已核准的測試環境命令；現在不執行，正式環境必須改成已另行核准的正式目標：
+下面示範測試環境操作命令；測試 D1 migration 已完成，其餘命令須在新增閱讀者行為完成獨立審查後才執行，正式環境必須改成另行核准的正式目標：
 
 ```bash
 npx wrangler d1 migrations list diary-test --remote --config environments/test/wrangler.jsonc

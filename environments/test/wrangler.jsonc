@@ -8,8 +8,8 @@
     {
       "binding": "DB",
       "database_name": "diary-test",
-      // 假 ID 只供本機；Stage 6 核對真實目標後才替換。
-      "database_id": "00000000-0000-0000-0000-000000000002",
+      // Stage 6 建立的測試 D1；本機開發仍使用本機資料庫。
+      "database_id": "48b21345-bf49-4a1e-bf55-3d576ad7c005",
       "remote": false,
       "migrations_dir": "../../migrations"
     }

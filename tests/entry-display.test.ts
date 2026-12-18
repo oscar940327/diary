@@ -4,9 +4,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { formatEntryMessages, sendEntryMessage, verifyDiaryChannel } from '../src/entry-display';
 import { saveEntry } from '../src/entry-storage';
 import { publishEntry } from '../src/publish-entry';
-import { privateChannel, privacyResponse } from './helpers/diary-channel';
+import { botId, privateChannel, privacyResponse } from './helpers/diary-channel';
 
-const target = { guildId: '123', ownerId: '222', channelId: '456', botToken: 'fake-bot-token' };
+const target = { guildId: '123', ownerId: '222', readerId: '777', channelId: '456', botToken: 'fake-bot-token' };
 
 function mockDisplayHttp() {
   const outbound = vi.fn<typeof fetch>();
@@ -48,6 +48,52 @@ it('只向核對過的指定頻道發送並抑制通知和預覽', async () => {
     content: '@everyone <@123> https://example.com', allowed_mentions: { parse: [] },
     flags: 4, nonce: 'stable', enforce_nonce: true,
   });
+});
+
+it('指定閱讀者與對應 Bot 管理角色可閱讀時允許顯示', async () => {
+  const channel = privateChannel(target);
+  channel.permission_overwrites.push(
+    { id: '999', type: 0, allow: '1024', deny: '0' },
+  );
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
+    if (url === 'https://discord.com/api/v10/channels/456') return Response.json(channel);
+    if (url === 'https://discord.com/api/v10/guilds/123/roles') return Response.json([
+      { id: '123', permissions: '0' },
+      { id: '999', permissions: '3072', managed: true, tags: { bot_id: botId } },
+    ]);
+    return privacyResponse(url, target) ?? new Response(null, { status: 404 });
+  });
+  expect(await verifyDiaryChannel(target, AbortSignal.timeout(1_000))).toMatchObject({ ok: true });
+});
+
+it.each([
+  ['非管理角色', { managed: false, tags: { bot_id: botId } }],
+  ['其他 Bot 的管理角色', { managed: true, tags: { bot_id: '999' } }],
+  ['缺少 Bot 身分標記', { managed: true, tags: {} }],
+])('%s 不能藉角色覆寫閱讀日記', async (_name, role) => {
+  const channel = privateChannel(target);
+  channel.permission_overwrites.push({ id: '999', type: 0, allow: '1024', deny: '0' });
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async url => {
+    if (url === 'https://discord.com/api/v10/channels/456') return Response.json(channel);
+    if (url === 'https://discord.com/api/v10/guilds/123/roles') return Response.json([
+      { id: '123', permissions: '0' }, { id: '999', permissions: '3072', ...role },
+    ]);
+    return privacyResponse(url, target) ?? new Response(null, { status: 404 });
+  });
+  expect(await verifyDiaryChannel(target, AbortSignal.timeout(1_000))).toEqual({ ok: false, reason: 'privacy' });
+});
+
+it('缺少指定閱讀者的成員授權時不顯示', async () => {
+  const channel = privateChannel(target);
+  channel.permission_overwrites = channel.permission_overwrites.filter(overwrite => overwrite.id !== target.readerId);
+  mockDisplayHttp().mockResolvedValueOnce(Response.json(channel));
+  expect(await verifyDiaryChannel(target, AbortSignal.timeout(1_000))).toEqual({ ok: false, reason: 'privacy' });
+});
+
+it('設定的閱讀者與頻道實際授權帳號不同時不顯示', async () => {
+  mockDisplayHttp().mockResolvedValueOnce(channelResponse());
+  expect(await verifyDiaryChannel({ ...target, readerId: '999' }, AbortSignal.timeout(1_000)))
+    .toEqual({ ok: false, reason: 'privacy' });
 });
 
 it.each([{ id: '999', guild_id: '123', type: 0 }, { id: '456', guild_id: '999', type: 0 }, { id: '456', guild_id: '123', type: 11 }])(

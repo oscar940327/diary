@@ -1,6 +1,6 @@
 import { version } from '../package.json';
 
-export type DiaryChannel = { guildId: string; ownerId: string; channelId: string; botToken: string };
+export type DiaryChannel = { guildId: string; ownerId: string; readerId: string; channelId: string; botToken: string };
 export type DisplayFailure = 'permission' | 'channel' | 'privacy' | 'rate-limit' | 'uncertain' | 'unknown' | 'timeout';
 type Failure = { ok: false; reason: DisplayFailure };
 const discordApi = 'https://discord.com/api/v10';
@@ -28,6 +28,9 @@ export async function verifyDiaryChannel(
   target: DiaryChannel, signal: AbortSignal,
 ): Promise<{ ok: true; channel: DiaryChannel } | Failure> {
   try {
+    if (!isSnowflake(target.readerId) || target.readerId === target.ownerId) {
+      return { ok: false, reason: 'privacy' };
+    }
     const response = await channelRequest(target, '', signal);
     if (!response.ok) return failure(response, false);
     const channel = await response.json<{
@@ -45,16 +48,8 @@ export async function verifyDiaryChannel(
     const identity = await discordRequest(target, '/users/@me', signal);
     if (!identity.ok) return failure(identity, false);
     const bot = await identity.json<{ id?: unknown; bot?: unknown }>();
-    if (typeof bot?.id !== 'string' || !/^[1-9]\d{0,19}$/.test(bot.id) || bot.bot !== true
-      || bot.id === target.ownerId || !overwrites.every(overwrite => {
-        if (!overwrite || typeof overwrite.id !== 'string' || !/^[1-9]\d{0,19}$/.test(overwrite.id)
-          || (overwrite.type !== 0 && overwrite.type !== 1)) return false;
-        const allow = permissionBits(overwrite.allow);
-        const deny = permissionBits(overwrite.deny);
-        return allow !== null && deny !== null && (allow & deny) === 0n
-          && ((allow & 1024n) === 0n || (overwrite.type === 1
-            && (overwrite.id === target.ownerId || overwrite.id === bot.id)));
-      })) return { ok: false, reason: 'privacy' };
+    if (!isSnowflake(bot?.id) || bot.bot !== true
+      || bot.id === target.ownerId || bot.id === target.readerId) return { ok: false, reason: 'privacy' };
     // 管理員與伺服器擁有者可繞過頻道覆寫。保守拒絕所有管理員角色，
     // 包含未指派的角色，避免列舉成員或依賴 privileged intent。
     const guildPath = `/guilds/${encodeURIComponent(target.guildId)}`;
@@ -69,8 +64,21 @@ export async function verifyDiaryChannel(
       || !roles.some(role => role?.id === target.guildId)
       || !roles.every(role => {
         const permissions = permissionBits(role?.permissions);
-        return typeof role?.id === 'string' && /^[1-9]\d{0,19}$/.test(role.id)
+        return isSnowflake(role?.id)
           && permissions !== null && (permissions & 8n) === 0n;
+      }) || new Set(roles.map(role => role.id)).size !== roles.length) return { ok: false, reason: 'privacy' };
+    const botRoles = new Set(roles.filter(role => role.managed === true && role.tags?.bot_id === bot.id)
+      .map(role => role.id));
+    if (!overwrites.some(overwrite => overwrite?.id === target.readerId && overwrite.type === 1
+      && permissionBits(overwrite.allow) !== null && (BigInt(overwrite.allow) & 1024n) !== 0n)
+      || !overwrites.every(overwrite => {
+        if (!overwrite || !isSnowflake(overwrite.id) || (overwrite.type !== 0 && overwrite.type !== 1)) return false;
+        const allow = permissionBits(overwrite.allow);
+        const deny = permissionBits(overwrite.deny);
+        return allow !== null && deny !== null && (allow & deny) === 0n
+          && ((allow & 1024n) === 0n || (overwrite.type === 1
+            ? [target.ownerId, target.readerId, bot.id].includes(overwrite.id)
+            : botRoles.has(overwrite.id)));
       })) return { ok: false, reason: 'privacy' };
     return { ok: true, channel: target };
   } catch {
@@ -102,6 +110,10 @@ function channelRequest(target: DiaryChannel, path: string, signal: AbortSignal,
 
 function permissionBits(value: unknown): bigint | null {
   return typeof value === 'string' && /^\d+$/.test(value) ? BigInt(value) : null;
+}
+
+function isSnowflake(value: unknown): value is string {
+  return typeof value === 'string' && /^[1-9]\d{0,19}$/.test(value);
 }
 
 function discordRequest(target: DiaryChannel, path: string, signal: AbortSignal, body?: string): Promise<Response> {

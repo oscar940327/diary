@@ -15,7 +15,11 @@ describe('Diary local environment preflight', () => {
       const target = join(directory, 'environments', environment);
       mkdirSync(target, { recursive: true });
       for (const file of ['wrangler.jsonc', '.dev.vars.example']) {
-        writeFileSync(join(target, file), readFileSync(`environments/${environment}/${file}`));
+        const contents = readFileSync(`environments/${environment}/${file}`, 'utf8');
+        writeFileSync(join(target, file), file === 'wrangler.jsonc' && environment === 'test'
+          ? contents.replace(/("database_id": ")[^"]+/, (_match, prefix: string) =>
+            `${prefix}00000000-0000-0000-0000-000000000002`)
+          : contents);
       }
       writeFileSync(join(target, '.dev.vars'), readFileSync(join(target, '.dev.vars.example')));
     }
@@ -28,20 +32,42 @@ describe('Diary local environment preflight', () => {
     const http = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no remote access'));
     const result = await checkEnvironments(directory);
     expect(result).toEqual([
-      { environment: 'test', worker: 'diary-test', applicationId: '111111111111111111', guildId: '444444444444444444', database: 'diary-test', databaseId: '00000000-0000-0000-0000-000000000002', channelId: '555555555555555555' },
-      { environment: 'production', worker: 'diary-production', applicationId: '222222222222222222', guildId: '444444444444444444', database: 'diary-production', databaseId: '00000000-0000-0000-0000-000000000003', channelId: '666666666666666666' },
+      { environment: 'test', worker: 'diary-test', applicationId: '111111111111111111', guildId: '444444444444444444', database: 'diary-test', databaseId: '00000000-0000-0000-0000-000000000002', channelId: '555555555555555555', readerId: '777777777777777777' },
+      { environment: 'production', worker: 'diary-production', applicationId: '222222222222222222', guildId: '444444444444444444', database: 'diary-production', databaseId: '00000000-0000-0000-0000-000000000003', channelId: '666666666666666666', readerId: '777777777777777777' },
     ]);
     expect(http).not.toHaveBeenCalled();
     expect(JSON.stringify(result)).not.toContain('BOT_TOKEN');
   });
 
-  it.each(['DISCORD_PUBLIC_KEY', 'DISCORD_APPLICATION_ID', 'DISCORD_OWNER_ID', 'DISCORD_GUILD_ID', 'DISCORD_DIARY_CHANNEL_ID', 'DISCORD_BOT_TOKEN'])(
+  it.each(['DISCORD_PUBLIC_KEY', 'DISCORD_APPLICATION_ID', 'DISCORD_OWNER_ID', 'DISCORD_GUILD_ID', 'DISCORD_DIARY_CHANNEL_ID', 'DISCORD_DIARY_READER_ID', 'DISCORD_BOT_TOKEN'])(
     'rejects missing %s rather than loading the other environment', async (key) => {
       const file = join(directory, 'environments/test/.dev.vars');
       writeFileSync(file, readFileSync(file, 'utf8').replace(new RegExp(`^${key}=.*$`, 'm'), ''));
       await expect(checkEnvironments(directory)).rejects.toThrow('test');
     },
   );
+
+  it.each(['bad-id', '999999999999999999999', '111111111111111111', '333333333333333333'])(
+    'rejects invalid or privileged diary reader ID %s', async readerId => {
+      const file = join(directory, 'environments/test/.dev.vars');
+      writeFileSync(file, readFileSync(file, 'utf8').replace(/^DISCORD_DIARY_READER_ID=.*$/m,
+        `DISCORD_DIARY_READER_ID=${readerId}`));
+      await expect(checkEnvironments(directory)).rejects.toThrow('test');
+    },
+  );
+
+  it('does not use the test reader when production reader is missing', async () => {
+    const file = join(directory, 'environments/production/.dev.vars');
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/^DISCORD_DIARY_READER_ID=.*$/m, ''));
+    await expect(checkEnvironments(directory)).rejects.toThrow('production');
+  });
+
+  it('rejects different diary readers across test and production', async () => {
+    const file = join(directory, 'environments/production/.dev.vars');
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/^DISCORD_DIARY_READER_ID=.*$/m,
+      'DISCORD_DIARY_READER_ID=888888888888888888'));
+    await expect(checkEnvironments(directory)).rejects.toThrow('閱讀者');
+  });
 
   it.each(['DISCORD_PUBLIC_KEY', 'DISCORD_APPLICATION_ID', 'DISCORD_DIARY_CHANNEL_ID', 'DISCORD_BOT_TOKEN'])(
     'rejects a shared %s across Worker settings', async (key) => {

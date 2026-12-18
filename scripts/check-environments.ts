@@ -14,13 +14,16 @@ export async function checkEnvironments(directory: string, examples = false) {
     const folder = join(directory, 'environments', environment);
     const config = readConfig({ config: join(folder, 'wrangler.jsonc') });
     const vars = parseEnv(readFileSync(join(folder, examples ? '.dev.vars.example' : '.dev.vars'), 'utf8'));
-    const idKeys = ['DISCORD_APPLICATION_ID', 'DISCORD_OWNER_ID', 'DISCORD_GUILD_ID', 'DISCORD_DIARY_CHANNEL_ID'];
+    const idKeys = ['DISCORD_APPLICATION_ID', 'DISCORD_OWNER_ID', 'DISCORD_GUILD_ID',
+      'DISCORD_DIARY_CHANNEL_ID', 'DISCORD_DIARY_READER_ID'];
     if (
-      idKeys.some((key) => !/^[1-9]\d*$/.test(vars[key] ?? '')) ||
+      idKeys.some((key) => !/^[1-9]\d{0,19}$/.test(vars[key] ?? '')) ||
       !/^[a-fA-F0-9]{64}$/.test(vars.DISCORD_PUBLIC_KEY ?? '') ||
-      !vars.DISCORD_BOT_TOKEN || /\s/.test(vars.DISCORD_BOT_TOKEN)
+      !vars.DISCORD_BOT_TOKEN || /\s/.test(vars.DISCORD_BOT_TOKEN) ||
+      vars.DISCORD_DIARY_READER_ID === vars.DISCORD_OWNER_ID ||
+      vars.DISCORD_DIARY_READER_ID === vars.DISCORD_APPLICATION_ID
     ) {
-      throw new EnvironmentError(`${environment} 設定缺少或無效，請檢查該目錄的六項 Discord 設定。`);
+      throw new EnvironmentError(`${environment} 設定缺少或無效，請檢查該目錄的 Discord 設定。`);
     }
     const database = config.d1_databases.find((binding: { binding: string }) => binding.binding === 'DB');
     if (
@@ -34,6 +37,7 @@ export async function checkEnvironments(directory: string, examples = false) {
       environment, worker: config.name, applicationId: vars.DISCORD_APPLICATION_ID,
       guildId: vars.DISCORD_GUILD_ID, database: database.database_name,
       databaseId: database.database_id, channelId: vars.DISCORD_DIARY_CHANNEL_ID,
+      readerId: vars.DISCORD_DIARY_READER_ID,
     });
     privateSettings.push(vars);
   }
@@ -46,6 +50,9 @@ export async function checkEnvironments(directory: string, examples = false) {
       .some((key) => testVars![key] === productionVars![key])
   ) {
     throw new EnvironmentError('測試與正式不可共用 Worker、資料庫、應用程式、公開金鑰、日記頻道或 Bot token。');
+  }
+  if (testVars!.DISCORD_DIARY_READER_ID !== productionVars!.DISCORD_DIARY_READER_ID) {
+    throw new EnvironmentError('測試與正式的指定日記閱讀者必須相同，請分別核對兩組設定。');
   }
   const registration = parseEnv(readFileSync(join(directory, examples ? '.env.registration.example' : '.env.registration'), 'utf8'));
   for (const [index, target] of targets.entries()) {

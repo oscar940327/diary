@@ -1,4 +1,4 @@
-type ChannelScope = { guildId: string; ownerId: string; channelId: string };
+type ChannelScope = { guildId: string; ownerId: string; readerId: string; channelId: string };
 export const botId = '888888888888888888';
 
 export function privateChannel(target: ChannelScope) {
@@ -7,6 +7,7 @@ export function privateChannel(target: ChannelScope) {
     permission_overwrites: [
       { id: target.guildId, type: 0, allow: '0', deny: '1024' },
       { id: target.ownerId, type: 1, allow: '1024', deny: '0' },
+      { id: target.readerId, type: 1, allow: '1024', deny: '0' },
       { id: botId, type: 1, allow: '3072', deny: '0' },
     ],
   };

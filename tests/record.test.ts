@@ -79,7 +79,8 @@ function mockDiscordReplies() {
 }
 
 function channelScope() {
-  return { guildId: discord.bindings.DISCORD_GUILD_ID, ownerId: discord.bindings.DISCORD_OWNER_ID, channelId };
+  return { guildId: discord.bindings.DISCORD_GUILD_ID, ownerId: discord.bindings.DISCORD_OWNER_ID,
+    readerId: '678901234567890123', channelId };
 }
 
 function retryDisplay(customId: string, extra: Record<string, unknown> = {}) {
@@ -113,12 +114,16 @@ it('顯示失敗後由簽署的重試按鈕恢復，完成後再點不重送', a
   expect(await savedEntry()).toMatchObject({ id: entry?.id, displayStatus: 'sent' });
 });
 
-it.each([{ DISCORD_BOT_TOKEN: undefined }, { DISCORD_DIARY_CHANNEL_ID: undefined }])(
+it.each([{ DISCORD_BOT_TOKEN: undefined }, { DISCORD_DIARY_CHANNEL_ID: undefined },
+  { DISCORD_DIARY_READER_ID: undefined }, { DISCORD_DIARY_READER_ID: 'bad-id' },
+  { DISCORD_DIARY_READER_ID: '234567890123456789' }, { DISCORD_DIARY_READER_ID: '123456789012345678' }])(
   '沒有完整的日記頻道設定時，停止保存與重試', async (override) => {
     const { bindings, readDatabase, outbound } = unusedResources();
     for (const payload of [recordCommand(), formSubmission(), retryDisplay(`retry:submission:${submissionId}`)]) {
       const { response } = await send(payload, { ...bindings, ...override });
-      expect(await response.json()).toMatchObject({ type: 4, data: { flags: 64 } });
+      const reply = await response.json() as { type: number; data: { flags: number; content: string } };
+      expect(reply).toMatchObject({ type: 4, data: { flags: 64 } });
+      if ('DISCORD_DIARY_READER_ID' in override) expect(reply.data.content).toContain('閱讀者');
     }
     expect(readDatabase).not.toHaveBeenCalled();
     expect(outbound).not.toHaveBeenCalled();
@@ -159,6 +164,7 @@ it('頻道有額外讀者時保留原文，修正權限後以新互動重試顯�
 });
 
 it.each([
+  { member: { user: { id: '678901234567890123' } } },
   { member: { user: { id: '999' } }, guild_id: undefined },
   { guild_id: '999' },
   { member: undefined },
@@ -949,7 +955,8 @@ async function send(payload: unknown, bindings: object = {}) {
   const ctx = createExecutionContext();
   const response = await worker.fetch(
     await discord.signedRequest(JSON.stringify(payload)),
-    { ...discord.bindings, DISCORD_DIARY_CHANNEL_ID: channelId, DISCORD_BOT_TOKEN: 'fake-bot-token', ...bindings },
+    { ...discord.bindings, DISCORD_DIARY_CHANNEL_ID: channelId, DISCORD_DIARY_READER_ID: '678901234567890123',
+      DISCORD_BOT_TOKEN: 'fake-bot-token', ...bindings },
     ctx,
   );
   return { response, settled: () => waitOnExecutionContext(ctx) };
@@ -971,6 +978,7 @@ it('opens a multiline diary form with an optional date for the owner', async () 
 });
 
 it.each([
+  ['approved reader', { member: { user: { id: '678901234567890123' } } }],
   ['another user', { member: { user: { id: '789012345678901234' } } }],
   ['an administrator', { member: { user: { id: '789012345678901234' }, permissions: '8' } }],
   ['another guild', { guild_id: '890123456789012345' }],

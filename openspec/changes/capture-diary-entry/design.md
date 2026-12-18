@@ -101,11 +101,13 @@ Entry 以條件式 UPDATE 取得有期限的發送鎖，正常同時點擊只有
 
 ### 7. 兩個環境，分開資料與發送設定
 
-新增各環境的 `DB` binding、`DISCORD_DIARY_CHANNEL_ID` 與作為 Worker secret 的 `DISCORD_BOT_TOKEN`；Bot token 以前僅供註冊，這次因日記發訊才增加 Worker 使用。不能把真實值寫進 Wrangler 範例或程式。
+新增各環境的 `DB` binding、`DISCORD_DIARY_CHANNEL_ID`、`DISCORD_DIARY_READER_ID` 與作為 Worker secret 的 `DISCORD_BOT_TOKEN`；Bot token 以前僅供註冊，這次因日記發訊才增加 Worker 使用。閱讀者以 Discord 帳號 ID 設定，本次兩環境使用同一 ID，但各自明確配置，不從另一環境回退。不能把真實 token 寫進 Wrangler 範例或程式。
 
-測試／正式使用不同 D1 及私人日記頻道，沿用已分離的 Bot、Worker 與 token；可在同一私人 guild，只有擁有者與對應 Bot 具有所需存取。發送前核對頻道屬於指定 guild 且為支援的文字頻道；不能只相信任意填入的 channel ID，也不掃描私人歷史。
+測試／正式使用不同 D1 及私人日記頻道，沿用已分離的 Bot、Worker 與 token；可在同一 guild，擁有者、指定閱讀者 `1358370042936561809` 與對應 Bot 具有閱讀權。閱讀者不取得指令或 Entry 操作權，私人操作回覆仍只給擁有者。發送前核對頻道屬於指定 guild 且為支援的文字頻道；不能只相信任意填入的 channel ID，也不掃描私人歷史。
 
-Stage 5 將閱讀隱私落實為保守檢查：`@everyone` 明確拒絕 View Channel，頻道覆寫只允許本人與經 `/users/@me` 核對的 Bot 成員取得閱讀權，不允許角色或其他成員重新開放。另讀取 guild 及 roles，確認伺服器擁有者為設定本人，拒絕任何 Administrator 角色（包含未指派者），避免繞過覆寫；不列舉成員、不增加 privileged intent。缺少、畸形、失敗或逾時資料均停止顯示並保留 Entry。全部查詢共用顯示前檢查的 3 秒及整體工作期限。這會拒絕部分實際安全但不符合保守配置的伺服器；不自動修改 Discord 權限。檢查至發送間仍可能有人變更外部權限，Stage 6 仍需人工核對與持續維護私人配置。
+Stage 5 原先將閱讀隱私落實為保守檢查：`@everyone` 明確拒絕 View Channel，頻道覆寫只允許本人與經 `/users/@me` 核對的 Bot 成員取得閱讀權，不允許角色或其他成員重新開放。2026-12-19 新決定增加指定閱讀者，須在後續實作與重新審查後才生效；目前已部署的舊程式仍會拒絕這種配置。
+
+修訂後的檢查應要求指定閱讀者 ID 有效、與 owner／Bot ID 不同，且頻道有該成員的明確 View Channel 允許。其他成員的閱讀允許仍拒絕。角色覆寫只有在 roles API 回傳 `managed: true` 且 `tags.bot_id` 等於 `/users/@me` 核對的 Bot ID 時，才允許該 Bot 專屬管理角色開放閱讀；一般角色及身分不符的管理角色仍拒絕。另讀取 guild 及 roles，確認伺服器擁有者為設定本人，拒絕任何 Administrator 角色（包含未指派者），避免繞過覆寫；不列舉成員、不增加 privileged intent。缺少、畸形、失敗或逾時資料均停止顯示並保留 Entry。全部查詢共用顯示前檢查的 3 秒及整體工作期限。不自動修改 Discord 權限；檢查至發送間仍可能有人變更外部權限，Stage 6 仍需人工核對與持續維護私人配置。
 
 註冊工具新增明確環境的單一 `/record` 註冊與 dry run，保留 `/ping`，不整批覆寫。Bot 安裝／頻道權限增加發訊所需的 `bot` scope、View Channel 與 Send Messages，不要求管理員。必要設定缺失只讓日記操作停止，不讓 `/ping` 失效。
 

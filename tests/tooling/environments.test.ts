@@ -108,12 +108,13 @@ describe('Local and deployment environment isolation', () => {
       try {
         loaded[environment] = {
           DISCORD_DIARY_CHANNEL_ID: proxy.env.DISCORD_DIARY_CHANNEL_ID,
+          DISCORD_DIARY_READER_ID: proxy.env.DISCORD_DIARY_READER_ID,
           DISCORD_BOT_TOKEN: proxy.env.DISCORD_BOT_TOKEN,
         };
       } finally { await proxy.dispose(); }
     }
-    expect(loaded.test).toMatchObject({ DISCORD_DIARY_CHANNEL_ID: '555555555555555555', DISCORD_BOT_TOKEN: 'FAKE_TEST_BOT_TOKEN' });
-    expect(loaded.production).toMatchObject({ DISCORD_DIARY_CHANNEL_ID: '666666666666666666', DISCORD_BOT_TOKEN: 'FAKE_PRODUCTION_BOT_TOKEN' });
+    expect(loaded.test).toMatchObject({ DISCORD_DIARY_CHANNEL_ID: '555555555555555555', DISCORD_DIARY_READER_ID: '777777777777777777', DISCORD_BOT_TOKEN: 'FAKE_TEST_BOT_TOKEN' });
+    expect(loaded.production).toMatchObject({ DISCORD_DIARY_CHANNEL_ID: '666666666666666666', DISCORD_DIARY_READER_ID: '777777777777777777', DISCORD_BOT_TOKEN: 'FAKE_PRODUCTION_BOT_TOKEN' });
   });
 
   it('runs the real Node CLI in dry run mode without exposing tokens', () => {
