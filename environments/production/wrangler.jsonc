@@ -4,5 +4,16 @@
   "name": "diary-production",
   "main": "../../src/index.ts",
   "compatibility_date": "2026-10-30",
+  "compatibility_flags": ["fetch_redirect_error"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "diary-production",
+      // Stage 6.4 建立的正式 D1；本機開發仍使用本機資料庫。
+      "database_id": "bfefbe09-714c-4754-8ad2-44e91e123fa0",
+      "remote": false,
+      "migrations_dir": "../../migrations"
+    }
+  ],
   "send_metrics": false
 }

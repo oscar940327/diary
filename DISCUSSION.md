@@ -1,6 +1,6 @@
 # Diary 目前方向
 
-更新日期：2026-11-18。這份文件只放現況，不累積完整對話。
+更新日期：2026-12-19。這份文件只放現況，不累積完整對話。
 [技術選擇](docs/tech-stack.md)｜[討論索引](docs/discussions/README.md)｜[第一個 change](openspec/changes/archive/2026-11-18-bootstrap-discord-bot/proposal.md)
 
 ## 已確認
@@ -18,7 +18,10 @@
 - 採 OpenSpec 規格驅動開發，直接以 tasks 的編號分組控制範圍；每次 apply 由使用者指定 stage，不額外建立 tickets 或 ADR，保留 TDD 與新 session 獨立審查。
 - 每個 change 先從 `main` 建立專用分支，再實作、commit 並透過 PR 審查，不直接在 `main` 提交實作。
 - 希望用多個小型 OpenSpec change 逐步開發，先看拆分與順序，不把整個專案放在同一個 change。
+- 每個功能 change 完成時，希望能在 Discord 親手操作並看到結果；細化時寫明操作、預期畫面／回覆與驗收條件。Stage 可是中間成果，本機測試通過不等於真實操作驗收完成。
 - 前三個近期 change 確定是 Bot 與部署、日記記錄、日期查閱；後續 change 希望先保存大綱，不先寫 tasks。
+- 日記使用 `/record` 開多行表單，內容必填、日期選填；採台北日期，允許補寫但不接受未來，實際建立時間另存。
+- 每筆最多 4,000 字元，原文保存 D1、長文分段顯示；失敗私下盡量一句說明保存狀態、原因與解法，提供「重試顯示」按鈕。
 - 已同意在 PR #2 一起刪除歷史 ADR，不另切回 main 或拆分清理；需要舊內容時查閱 `v1`。
 
 
@@ -30,18 +33,22 @@
 - 測試及正式 Worker 已部署、驗收。兩組完整版本、入口、無簽章 401 與手機／電腦私人回覆證據已於 11 月 9 日補回 [驗收紀錄](openspec/changes/archive/2026-11-18-bootstrap-discord-bot/acceptance.md)。這是恢復既有紀錄，本次未重新操作雲端。
 - 沒有第二帳號，人工拒絕檢查未執行，已有後端自動測試證據；未實際演練 rollback，回復步驟與版本已核對。
 - 11 月 5 日「明細未同步」的本人確認與結案紀錄保留為歷史，不再作為目前缺漏；新增的合併前複查見 [review.md](openspec/changes/archive/2026-11-18-bootstrap-discord-bot/review.md)。
-- `bootstrap-discord-bot` 已於 2026-11-18 歸檔至 `openspec/changes/archive/2026-11-18-bootstrap-discord-bot/`，能力規格同步至 `openspec/specs/discord-command-access/spec.md`；其他七個 change 仍只有提案大綱，D1 與日記保存尚未實作。
+- `bootstrap-discord-bot` 已於 2026-11-18 歸檔至 `openspec/changes/archive/2026-11-18-bootstrap-discord-bot/`，能力規格同步至 `openspec/specs/discord-command-access/spec.md`；歸檔 PR #4 已合併，本機 main 已同步。
+- `capture-diary-entry` 的 Stage 1–5 與 Stage 6.1–6.5 已完成，共 29/29。Stage 5 Change／Follow-up Review 通過，正式部署和驗收已記錄；詳見 [review](openspec/changes/capture-diary-entry/review.md) 與 [驗收紀錄](openspec/changes/capture-diary-entry/acceptance.md)。
+- 測試環境與正式環境的核心流程均已驗收。正式 `/ping`、`/record` 表單、正式 D1 保存／頻道顯示都通過；正式 D1 有 1 筆驗收紀錄，測試 D1 保持 7 筆，未讀取日記內容。頻道閱讀者、指令使用者與資料隔離規則見 OpenSpec。
 
 ## 尚待決定
 
-- 日記輸入指令、表單、日期與時區、長文及重複提交的規則。
-- 修改、版本歷史、刪除／還原、匯出與備份的範圍，以及是否需遷移私人紀錄。
+- 修改、版本歷史、刪除／還原、匯出與備份的範圍，以及從 Markdown 遷移私人紀錄的格式。
+- 使用者希望現在開始記錄，將來能匯入 Diary，並偏好先放在 note-garden。暫存位置可考慮 `content/private/diary/`：目前 Quartz 與 Git 都忽略 `private`；手機／電腦同步方式及匯入格式仍待決。
 - Agent、提醒及網頁的開始時機，免費模型的品質與額度。
 - `.scratch` 與其他舊文件是否另行清理。
 
 ## 下一步
 
-- 下一個功能 change 是 `capture-diary-entry`：先釐清輸入方式、日期時區、長文與保存／頻道失敗處理，再補齊規格、設計與 tasks；由使用者指定實作 stages，實作前從最新 `main` 建立專用分支。
+- 下次開發開始時，提醒使用者可以選用 `guide-me` 逐步實作，是否啟用由使用者決定。入口見 [AGENTS.md](AGENTS.md)。
+
+- `capture-diary-entry` 已完成 OpenSpec tasks；目前在 `change/capture-diary-entry` 的工作樹仍有未提交變更。依開發流程，接下來由使用者檢視變更並決定 commit／PR；本次沒有 commit、push、merge 或 archive。
 - 操作見 [Discord Bot 文件](docs/operations/discord-bot.md)，歷史與最新補記見 [討論索引](docs/discussions/README.md)。
 
 ## 討論文件維護

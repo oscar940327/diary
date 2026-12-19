@@ -31,6 +31,27 @@ describe('Local and deployment environment isolation', () => {
     expect(production.vars).not.toHaveProperty('DISCORD_BOT_TOKEN');
   });
 
+  it('binds each environment to its own local D1 and shared additive migrations', async () => {
+    const test = readConfig({ config: 'environments/test/wrangler.jsonc' });
+    const production = readConfig({ config: 'environments/production/wrangler.jsonc' });
+    const testDB = test.d1_databases.find((database: { binding: string }) => database.binding === 'DB');
+    const productionDB = production.d1_databases.find((database: { binding: string }) => database.binding === 'DB');
+
+    expect(testDB).toMatchObject({ database_name: 'diary-test', remote: false });
+    expect(productionDB).toMatchObject({ database_name: 'diary-production', remote: false });
+    expect(testDB?.database_id).not.toBe(productionDB?.database_id);
+    expect(resolve('environments/test', testDB!.migrations_dir!)).toBe(resolve('migrations'));
+    expect(resolve('environments/production', productionDB!.migrations_dir!)).toBe(resolve('migrations'));
+    const target = copyConfig('test');
+    const proxy = await getPlatformProxy({ configPath: join(target, 'wrangler.jsonc'), persist: false, remoteBindings: false });
+    try {
+      const db = proxy.env.DB as { prepare(sql: string): { first(): Promise<unknown> } };
+      expect(await db.prepare('SELECT 1 AS local').first()).toEqual({ local: 1 });
+    } finally {
+      await proxy.dispose();
+    }
+  });
+
   it.each(['test', 'production'])('loads only the %s directory and never falls back to sibling/root vars', async (environment) => {
     const target = copyConfig(environment);
     const sibling = copyConfig(environment === 'test' ? 'production' : 'test');
@@ -75,8 +96,25 @@ describe('Local and deployment environment isolation', () => {
       'environments/test/.dev.vars.example', 'environments/production/.dev.vars.example',
     ]) {
       expect(spawnSync('git', ['check-ignore', '--no-index', file]).status).toBe(1);
-      expect(readFileSync(file, 'utf8')).not.toContain('DISCORD_BOT_TOKEN=');
     }
+  });
+
+  it('loads distinct diary targets and fake send tokens from each environment example', async () => {
+    const loaded: Record<string, Record<string, unknown>> = {};
+    for (const environment of ['test', 'production']) {
+      const target = copyConfig(environment);
+      writeFileSync(join(target, '.dev.vars'), readFileSync(`environments/${environment}/.dev.vars.example`));
+      const proxy = await getPlatformProxy({ configPath: join(target, 'wrangler.jsonc'), persist: false, remoteBindings: false });
+      try {
+        loaded[environment] = {
+          DISCORD_DIARY_CHANNEL_ID: proxy.env.DISCORD_DIARY_CHANNEL_ID,
+          DISCORD_DIARY_READER_ID: proxy.env.DISCORD_DIARY_READER_ID,
+          DISCORD_BOT_TOKEN: proxy.env.DISCORD_BOT_TOKEN,
+        };
+      } finally { await proxy.dispose(); }
+    }
+    expect(loaded.test).toMatchObject({ DISCORD_DIARY_CHANNEL_ID: '555555555555555555', DISCORD_DIARY_READER_ID: '777777777777777777', DISCORD_BOT_TOKEN: 'FAKE_TEST_BOT_TOKEN' });
+    expect(loaded.production).toMatchObject({ DISCORD_DIARY_CHANNEL_ID: '666666666666666666', DISCORD_DIARY_READER_ID: '777777777777777777', DISCORD_BOT_TOKEN: 'FAKE_PRODUCTION_BOT_TOKEN' });
   });
 
   it('runs the real Node CLI in dry run mode without exposing tokens', () => {
@@ -94,6 +132,19 @@ describe('Local and deployment environment isolation', () => {
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({ environment: 'test', dryRun: true });
     expect(result.stdout + result.stderr).not.toContain('fake-cli-token');
+  });
+
+  it.each(['test', 'production'])('runs the actual /record CLI dry run for %s without exposing tokens', (environment) => {
+    const result = spawnSync(process.execPath, [resolve('scripts/register-ping.ts'), '--command', 'record', '--env', environment, '--dry-run'], {
+      env: {
+        [`DISCORD_${environment.toUpperCase()}_APPLICATION_ID`]: '111111111111111111',
+        [`DISCORD_${environment.toUpperCase()}_GUILD_ID`]: '444444444444444444',
+        [`DISCORD_${environment.toUpperCase()}_BOT_TOKEN`]: 'fake-record-cli-token',
+      }, encoding: 'utf8',
+    });
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ environment, command: 'record', dryRun: true });
+    expect(result.stdout + result.stderr).not.toContain('fake-record-cli-token');
   });
 
   it('exits with a generic error for missing CLI arguments without printing a stack or token', () => {

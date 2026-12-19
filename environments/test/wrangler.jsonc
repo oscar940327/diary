@@ -4,5 +4,16 @@
   "name": "diary-test",
   "main": "../../src/index.ts",
   "compatibility_date": "2026-10-30",
+  "compatibility_flags": ["fetch_redirect_error"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "diary-test",
+      // Stage 6 建立的測試 D1；本機開發仍使用本機資料庫。
+      "database_id": "48b21345-bf49-4a1e-bf55-3d576ad7c005",
+      "remote": false,
+      "migrations_dir": "../../migrations"
+    }
+  ],
   "send_metrics": false
 }
