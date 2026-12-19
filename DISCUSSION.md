@@ -36,19 +36,21 @@
 - `bootstrap-discord-bot` 已於 2026-11-18 歸檔至 `openspec/changes/archive/2026-11-18-bootstrap-discord-bot/`，能力規格同步至 `openspec/specs/discord-command-access/spec.md`；歸檔 PR #4 已合併，本機 main 已同步。
 - `capture-diary-entry` 的 Stage 1–5 與 Stage 6.1–6.5 已完成，共 29/29。Stage 5 Change／Follow-up Review 通過，正式部署和驗收已記錄；詳見 [review](openspec/changes/capture-diary-entry/review.md) 與 [驗收紀錄](openspec/changes/capture-diary-entry/acceptance.md)。
 - 測試環境與正式環境的核心流程均已驗收。正式 `/ping`、`/record` 表單、正式 D1 保存／頻道顯示都通過；正式 D1 有 1 筆驗收紀錄，測試 D1 保持 7 筆，未讀取日記內容。頻道閱讀者、指令使用者與資料隔離規則見 OpenSpec。
+- Worker 沒有一般帳密登入，也沒有自訂的入口流量限制；仍會驗 Discord 簽章與應用程式 ID，並核對指定伺服器／擁有者。日記頻道另以指定閱讀者與 Discord 頻道權限保護。這些保護是否要調整仍在討論，尚未決定移除。
 
 ## 尚待決定
 
 - 修改、版本歷史、刪除／還原、匯出與備份的範圍，以及從 Markdown 遷移私人紀錄的格式。
 - 使用者希望現在開始記錄，將來能匯入 Diary，並偏好先放在 note-garden。暫存位置可考慮 `content/private/diary/`：目前 Quartz 與 Git 都忽略 `private`；手機／電腦同步方式及匯入格式仍待決。
 - Agent、提醒及網頁的開始時機，免費模型的品質與額度。
+- 使用者目前預期只有自己會用，提出可能不需要驗證；需先區分一般登入與 Discord 請求簽章／指令授權，目前沒有變更決定。是否需要自訂入口限流也尚未決定。
 - `.scratch` 與其他舊文件是否另行清理。
 
 ## 下一步
 
 - 下次開發開始時，提醒使用者可以選用 `guide-me` 逐步實作，是否啟用由使用者決定。入口見 [AGENTS.md](AGENTS.md)。
 
-- `capture-diary-entry` 已完成 OpenSpec tasks；目前在 `change/capture-diary-entry` 的工作樹仍有未提交變更。依開發流程，接下來由使用者檢視變更並決定 commit／PR；本次沒有 commit、push、merge 或 archive。
+- `capture-diary-entry` 的歸檔與規格同步已提交在專用分支 `change/archive-capture-diary-entry`，PR #6 尚待合併；合併前，`main` 仍保留原本的 active change。其他功能提案仍在 `openspec/changes/`。
 - 操作見 [Discord Bot 文件](docs/operations/discord-bot.md)，歷史與最新補記見 [討論索引](docs/discussions/README.md)。
 
 ## 討論文件維護
