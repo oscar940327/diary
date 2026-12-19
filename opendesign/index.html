@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Design Preview</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: "Segoe UI", "Noto Sans", sans-serif;
+        color: #202321;
+        background: #f5f5f2;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        display: grid;
+        grid-template-columns: 264px minmax(0, 1fr);
+        width: 100vw;
+        height: 100vh;
+        margin: 0;
+        overflow: hidden;
+      }
+
+      aside {
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+        padding: 24px 18px;
+        overflow-y: auto;
+        background: #fff;
+        border-right: 1px solid #dedfda;
+      }
+
+      .brand {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+      }
+
+      .eyebrow {
+        margin: 0 0 8px;
+        color: #737772;
+        font-size: 11px;
+        font-weight: 650;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+      }
+
+      #navigation { display: grid; gap: 20px; }
+      .group { display: grid; gap: 6px; }
+      .group h2 {
+        margin: 0 0 4px;
+        color: #737772;
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .file-link {
+        display: block;
+        padding: 9px 10px;
+        border-radius: 5px;
+        color: inherit;
+        font-size: 13px;
+        text-decoration: none;
+      }
+
+      .file-link:hover,
+      .file-link:focus-visible {
+        background: #efefeb;
+        outline: none;
+      }
+
+      main {
+        display: grid;
+        grid-template-rows: 56px minmax(0, 1fr);
+        min-width: 0;
+        min-height: 0;
+      }
+
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 0 22px;
+        background: #fff;
+        border-bottom: 1px solid #dedfda;
+      }
+
+      #current-file { margin: 0; color: #5f635e; font-size: 13px; }
+      #status { color: #737772; font-size: 12px; }
+
+      iframe {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        background: #f5f5f2;
+      }
+
+      .empty {
+        max-width: 440px;
+        margin: 10vh auto;
+        padding: 24px;
+        color: #5f635e;
+        font-size: 14px;
+        line-height: 1.6;
+      }
+
+      @media (max-width: 700px) {
+        body { grid-template-columns: 190px minmax(0, 1fr); }
+        aside { padding: 18px 12px; }
+        header { padding: 0 14px; }
+      }
+    </style>
+  </head>
+  <body>
+    <aside aria-label="Design artifacts">
+      <h1 class="brand">Design Preview</h1>
+      <nav id="navigation" aria-label="Mockups and design systems">
+        <p class="empty">Loading design files…</p>
+      </nav>
+    </aside>
+    <main>
+      <header>
+        <p id="current-file">Choose a file to preview</p>
+        <span id="status" role="status" aria-live="polite"></span>
+      </header>
+      <iframe name="preview" title="Selected design preview"></iframe>
+    </main>
+
+    <script>
+      const navigation = document.querySelector("#navigation");
+      const currentFile = document.querySelector("#current-file");
+      const status = document.querySelector("#status");
+
+      function addSection(section) {
+        const sectionElement = document.createElement("section");
+        sectionElement.className = "group";
+
+        const heading = document.createElement("h2");
+        heading.textContent = section.label;
+        sectionElement.append(heading);
+
+        for (const group of section.groups ?? []) {
+          if (section.groups.length > 1) {
+            const groupLabel = document.createElement("h3");
+            groupLabel.textContent = group.slug;
+            groupLabel.style.cssText = "margin: 8px 0 2px; color: #858983; font-size: 11px; font-weight: 600;";
+            sectionElement.append(groupLabel);
+          }
+
+          for (const file of group.files ?? []) {
+            const link = document.createElement("a");
+            link.className = "file-link";
+            link.href = file.path;
+            link.target = "preview";
+            link.textContent = file.label;
+            link.addEventListener("click", () => {
+              currentFile.textContent = file.label;
+            });
+            sectionElement.append(link);
+          }
+        }
+
+        return sectionElement;
+      }
+
+      fetch("./manifest.json")
+        .then((response) => {
+          if (!response.ok) throw new Error("Design manifest is unavailable.");
+          return response.json();
+        })
+        .then((manifest) => {
+          navigation.replaceChildren();
+          for (const section of manifest.sections ?? []) {
+            navigation.append(addSection(section));
+          }
+
+          if (!navigation.children.length) {
+            navigation.innerHTML = '<p class="empty">No design files have been added yet.</p>';
+          }
+          status.textContent = manifest.generated ? `Updated ${manifest.generated}` : "";
+        })
+        .catch(() => {
+          navigation.innerHTML = '<p class="empty">The design manifest is not ready yet. Once the mockup is added, its preview link will appear here.</p>';
+          status.textContent = "Preview index ready";
+        });
+    </script>
+  </body>
+</html>

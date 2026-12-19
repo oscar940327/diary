@@ -1,0 +1,20 @@
+﻿{
+    "generated":  "2026-12-20T02:21:59.6733819+08:00",
+    "sections":  [
+                     {
+                         "id":  "mockups",
+                         "label":  "Mockups",
+                         "groups":  [
+                                        {
+                                            "slug":  "diary-record-activity",
+                                            "files":  [
+                                                          {
+                                                              "label":  "日記輸入 Activity",
+                                                              "path":  "mockups/diary-record-activity/index.html"
+                                                          }
+                                                      ]
+                                        }
+                                    ]
+                     }
+                 ]
+}
