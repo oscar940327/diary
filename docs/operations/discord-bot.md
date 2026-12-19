@@ -128,21 +128,20 @@ HTTP 失敗只顯示狀態碼，網路失敗顯示通用提示；不轉印外部
 
 ## Stage 6：真實環境操作與人工驗收
 
-以下是分階段操作步驟，不是 Stage 4 的執行紀錄。測試 D1 的建立與 `0001` migration 已在 2026-12-19 完成，詳見 [驗收紀錄](../../openspec/changes/capture-diary-entry/acceptance.md)；尚未上傳 secret、部署或註冊 `/record`。新增閱讀者行為須完成 Stage 5.4 獨立審查，再恢復部署驗收。
-Stage 5 舊版的修正與驗證見 [review](../../openspec/changes/capture-diary-entry/review.md)，不能因本機通過就直接使用真實日記。
+以下是分階段操作步驟，不是 Stage 4 的執行紀錄。Stage 5.4 獨立審查、測試環境 Stage 6.2–6.3、正式環境 Stage 6.4 皆已完成；實際版本、migration 與驗收結果見[驗收紀錄](../../openspec/changes/capture-diary-entry/acceptance.md)及[review](../../openspec/changes/capture-diary-entry/review.md)。
 
 1. 核對當時免費方案與 D1 額度，不自動升級付費。記錄程式版本、兩組 Worker／Bot application／guild／D1 名稱與 ID／頻道 ID，不能記錄 token。
 2. 以 guild 安裝各組 Bot，scope 使用 `applications.commands` 及 `bot`，只給 View Channel、Send Messages；不要求 Administrator、Message Content intent 或讀取歷史訊息。指令需在使用頻道允許 Use Application Commands。
 3. 建立兩個獨立私人文字頻道，明確拒絕 `@everyone` 的 View Channel；成員覆寫只允許本人、指定閱讀者與該環境 Bot。對應 Bot 的角色只有在 Discord 回傳 `managed: true` 且 `tags.bot_id` 為該 Bot 時可允許閱讀；一般角色與其他成員仍不得開放。伺服器擁有者必須是設定本人，所有角色都不能有 Administrator，包括尚未指派的角色。發送前會查頻道、Bot 本人、guild 擁有者及 roles，無法確認就停止顯示、保留已保存日記；不自動修改權限。核對分類同步與成員覆寫，且檢查後不要再改成公開。以指定閱讀者確認可讀但不能用指令，再用未列名帳號確認不可讀；缺少帳號則明記未測，不假稱通過。
 4. 先核對測試 D1，再按授權建立／確認，填入真實 ID；確認 `migrations_dir` 指向新增型 SQL。遠端套用前列出 pending migrations，確認沒有 DROP、資料覆寫或錯誤目標。正式環境另需自己的資料匯出／還原點及授權。
-5. 更新兩組本機設定及註冊設定，跑 `check:environments` 和對應的註冊 dry run。將七項 Worker 設定上傳至該組，Bot token 必須當 secret；不要放進 Wrangler vars 或貼到驗收紀錄。本輪只操作測試環境，正式設定及上傳留待 6.4。
+5. 更新兩組本機設定及註冊設定，跑 `check:environments` 和對應的註冊 dry run。將七項 Worker 設定上傳至該組，Bot token 必須當 secret；不要放進 Wrangler vars 或貼到驗收紀錄。每次操作都要依當輪授權選定單一環境；本 change 的測試與正式設定已分別於 Stage 6.2／6.4 處理。
 6. 測試先行：完成對應 D1 migration、secret、Worker 部署與單一測試 `/record` 註冊，確認 Interactions Endpoint URL 為該 Worker 的 `/interactions`，原有 `/ping` 仍可用。
 7. 手機與電腦各驗證：開啟／取消表單不存資料；空白日期使用台北今天；補寫、未來日期拒絕；4,000 UTF-16 單位（emoji 常占 2 單位）；同日多筆、長文分段、關閉通知及預覽。操作回覆僅本人可見，原文只在該組日記頻道供本人、指定閱讀者與對應 Bot 閱讀。
 8. 從另一文字頻道記錄仍顯示到指定日記頻道；以可控的 Bot 發言權限失敗驗證「已保存」及重試按鈕，恢復權限後只補未確認片段；再次點擊已完成項目不多發訊息。不得為測試把頻道改成公開。其他帳號、錯誤 guild／私訊均不可執行。
 9. 測試通過、正式操作另有授權後，重新核對正式目標與備份，再對正式環境重做必要操作與驗收；測試資料不能出現在正式環境。
 10. 留下時間、版本、migration、環境、預期／實際結果與人工未測。缺第二帳號、未演練還原或未驗證的功能如實記錄，不把自動測試冒充人工通過。
 
-下面示範測試環境操作命令；測試 D1 migration 已完成，其餘命令須在新增閱讀者行為完成獨立審查後才執行，正式環境必須改成另行核准的正式目標：
+下面僅示範測試環境命令，不表示這些操作仍待執行。本 change 的實際測試與正式部署結果見驗收紀錄；未經新授權，不要重跑部署或指令註冊：
 
 ```bash
 npx wrangler d1 migrations list diary-test --remote --config environments/test/wrangler.jsonc
@@ -182,7 +181,7 @@ npm run register:record -- --env test
 
 ## 規格情境與驗收位置
 
-下表逐項對應本 change 的兩份 spec。檔名皆位於 `tests/`；「人工」指 Stage 6，現在未執行。
+下表逐項對應本 change 的兩份 spec。檔名皆位於 `tests/`；Stage 6 人工驗收結果與仍未實際測試的情境記於[驗收紀錄](../../openspec/changes/capture-diary-entry/acceptance.md)。
 既有簽章規格的 signed PING、偽造／缺少簽章、本文／時間戳竄改、入口無 user／guild 仍由 `interactions.test.ts` 回歸。
 
 | diary-entry-capture 情境 | 自動測試／未來人工 |

@@ -16,6 +16,15 @@ const discordHeaders = {
 
 type RecordInteraction = { id: string; token: string };
 type PrivateReply = { content: string; retry?: string };
+type AcknowledgmentResult =
+  | { ok: true }
+  | {
+    ok: false;
+    reason: 'http' | 'timeout' | 'network' | 'unexpected';
+    elapsedMs: number;
+    httpStatus?: number;
+    discordCode?: number;
+  };
 export type RetryTarget = { kind: 'entry' | 'submission'; id: string };
 
 export async function captureRecord(
@@ -122,8 +131,10 @@ async function runRecordOperation(
   const signal = AbortSignal.timeout(workDeadlineMs);
   const token = encodeURIComponent(interaction.token);
   const replyUrl = `https://discord.com/api/v10/webhooks/${applicationId}/${token}/messages/@original`;
-  if (!(await acknowledgeRecord(interaction.id, token))) {
+  const acknowledgment = await acknowledgeRecord(interaction.id, token);
+  if (!acknowledgment.ok) {
     console.error('RECORD_ACKNOWLEDGMENT_FAILED');
+    console.log('RECORD_ACKNOWLEDGMENT_DIAGNOSTIC', acknowledgment);
     return;
   }
 
@@ -189,9 +200,10 @@ async function readRetryAfterMs(response: Response): Promise<number | null> {
     : null;
 }
 
-async function acknowledgeRecord(interactionId: string, encodedToken: string): Promise<boolean> {
+async function acknowledgeRecord(interactionId: string, encodedToken: string): Promise<AcknowledgmentResult> {
+  const startedAt = performance.now();
+  const signal = AbortSignal.timeout(acknowledgmentDeadlineMs);
   try {
-    const signal = AbortSignal.timeout(acknowledgmentDeadlineMs);
     const response = await fetch(`https://discord.com/api/v10/interactions/${interactionId}/${encodedToken}/callback`, {
       method: 'POST',
       headers: discordHeaders,
@@ -204,10 +216,41 @@ async function acknowledgeRecord(interactionId: string, encodedToken: string): P
     });
     // Discord 只接受一次初始確認；只有取得 204 的工作可更新這個 token 的結果。
     // 40060 或結果不明都停止，不能憑 LOADING 快照接手，否則會有兩個回覆寫入者。
-    return response.status === 204;
-  } catch {
-    return false;
+    if (response.status === 204) return { ok: true };
+    const body = await response.json<{ code?: unknown }>().catch(() => undefined);
+    return {
+      ok: false,
+      reason: 'http',
+      elapsedMs: Number((performance.now() - startedAt).toFixed(2)),
+      httpStatus: response.status,
+      ...(typeof body?.code === 'number' && Number.isSafeInteger(body.code)
+        ? { discordCode: body.code }
+        : {}),
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      reason: signal.aborted ? 'timeout' : error instanceof TypeError ? 'network' : 'unexpected',
+      elapsedMs: Number((performance.now() - startedAt).toFixed(2)),
+      ...safeErrorDiagnostic(error),
+    };
   }
+}
+
+function safeErrorDiagnostic(error: unknown): { errorName?: string; causeName?: string; causeCode?: string } {
+  if (!(error instanceof Error)) return {};
+  const fields: { errorName?: string; causeName?: string; causeCode?: string } = {};
+  if (/^[A-Za-z]{1,40}$/.test(error.name)) fields.errorName = error.name;
+
+  const cause = error.cause;
+  if (cause instanceof Error && /^[A-Za-z]{1,40}$/.test(cause.name)) {
+    fields.causeName = cause.name;
+  }
+  if (typeof cause === 'object' && cause !== null && 'code' in cause) {
+    const code = (cause as { code?: unknown }).code;
+    if (typeof code === 'string' && /^[A-Z0-9_]{1,64}$/.test(code)) fields.causeCode = code;
+  }
+  return fields;
 }
 
 function saveFailureReply(error: unknown, submissionId: string): PrivateReply {

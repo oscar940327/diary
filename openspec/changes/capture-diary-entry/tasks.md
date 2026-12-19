@@ -2,7 +2,7 @@
 
 依 [日記規格](specs/diary-entry-capture/spec.md)、[入口變更](specs/discord-command-access/spec.md) 與 [設計](design.md) 執行；本文件的六個編號分組就是 stages，不另開 tickets 或 ADR。
 
-原規劃的 Stage 1–5 已完成 21 項；Stage 5 雙軸 Change Review 與 Follow-up 的既有結果見 [review](review.md)。2026-12-19 使用者變更頻道閱讀需求，新增的 Stage 3.6 與 4.5 已依 TDD 完成，5.4 待新 session 獨立審查，目前為 23/29；舊審查不涵蓋新增行為。Stage 6 僅建立測試 D1 並套用 migration，尚未部署或完成真實驗收。實作在 `change/capture-diary-entry`，保留工作區無關修改；每次 apply 只做使用者指定的 stages，完成後停止，不自行部署、commit 或 push。
+原規劃的 Stage 1–5 已完成 21 項；Stage 5 雙軸 Change Review 與 Follow-up 的既有結果見 [review](review.md)。2026-12-19 使用者變更頻道閱讀需求，新增的 Stage 3.6 與 4.5 已依 TDD 完成；5.4 在兩組實際頻道權限核對通過後完成。Stage 6.1–6.5 已完成，目前 29/29。測試與正式環境部署、人工驗收、資料隔離及未測限制見 [驗收紀錄](acceptance.md)。實作在 `change/capture-diary-entry`；本次未 commit 或 push，工作區仍有先前修改。每次 apply 只做使用者指定的 stages，完成後停止。
 
 依賴順序為 Stage 1 → 2 → 3 → 4 → 5 → 6。Stage 2 是表單到 D1 的中間成果，Stage 3 才完成頻道顯示；不能把中間成果當成完整日記功能或提前部署。
 
@@ -50,12 +50,18 @@
 - [x] 5.2 同輪審查原始簽章、每次授權、SQL／提交去重、並行與過期鎖、分段／未知結果、秘密與日誌、環境隔離、回復及一句提示；確認沒有誤承諾永久只送一次或混入其他 change 的功能。
 - [x] 5.3 修正阻擋問題時採 TDD 並重跑受影響檢查；記錄 findings、修正或無需修正的原因，通過後才勾選並進 Stage 6，不能只憑測試通過替代獨立審查。
   - 2026-12-18：比較 `7d080882` 至實際 HEAD `d01c1954` 的完整 Stage 1–4；三項 Must Fix 已修正，第一輪 Standards／Spec Follow-up 均通過，無未解阻擋；279 tests、typecheck、兩組無秘密 dry-run build 通過。修正保留未提交，Stage 6 未執行；版本、findings、Red／Green 及限制見 [review](review.md)。
-- [ ] 5.4 在 Stage 3.6 與 4.5 完成後，另開新 session 針對新增閱讀權限做獨立 Change Review；記錄固定基準與待審版本，核對兩組設定、一般／管理角色及成員覆寫、無權操作、資料隔離與回歸證據。必要修正循 TDD 與定向 Follow-up；通過後才恢復 Stage 6 部署驗收，不把舊版審查當成新行為的通過證據。
+- [x] 5.4 在 Stage 3.6 與 4.5 完成後，另開新 session 針對新增閱讀權限做獨立 Change Review；記錄固定基準與待審版本，核對兩組設定、一般／管理角色及成員覆寫、無權操作、資料隔離與回歸證據。必要修正循 TDD 與定向 Follow-up；通過後才恢復 Stage 6 部署驗收，不把舊版審查當成新行為的通過證據。
+  - 2026-12-19：獨立 Change／Follow-up Review 已完成；正式設定檢查、兩組 Bot 身分與頻道隱私 API 核對通過，`@everyone` 均拒絕查看、指定閱讀者及對應 Bot 可讀、沒有其他閱讀授權或 Administrator。Should Fix「指定閱讀者重試」原先延至 Stage 6.3；因閱讀者看不到擁有者的私人按鈕，已在 Stage 6.3 新增指定閱讀者 ID 的自動拒絕測試，證據見 [驗收紀錄](acceptance.md)。
 
 ## 6. Live Acceptance and Data-safe Rollout
 
-- [ ] 6.1 僅在 Stage 5 通過且有對應雲端操作授權後，核對當時免費方案、D1 額度與兩組 Bot／Worker／D1／頻道目標及最小權限，含指定閱讀者與 Bot 管理角色的身分；保留不含秘密的清單，不自動升級付費方案。
-- [ ] 6.2 取得測試環境授權後建立／確認測試 D1，核對並套用新增型 migrations、設定秘密、先註冊 dry run 再部署及註冊單一測試 `/record`；確認正式設定及資料未變。
-- [ ] 6.3 在手機、電腦及不同指令頻道完成測試驗收：私人表單、取消、今天／補寫／未來拒絕、4,000 長文分段、同日多筆、重送、可控的頻道權限失敗與恢復後按鈕補送、已確認段落不重送、操作提示及 `/ping` 回歸；確認指定閱讀者可看頻道但不能操作日記、未列名帳號不可閱讀，第二帳號不可用就記錄人工未測與自動證據，不偽造通過。
-- [ ] 6.4 正式環境另有對應授權後，核對目標與既有資料還原點／匯出，套用新增型 migrations、配置獨立頻道、指定閱讀者及秘密、部署與註冊正式 `/record` 並重做必要驗收；確認測試仍可用、資料未混用，不刪資料配合程式回退。
-- [ ] 6.5 留下環境、版本、migrations、時間、預期／實際結果、人工未測、回復步驟與已知限制；全部必要驗收完成才結案，未操作的項目保持未勾選，不把本機通過或背景工作啟動寫成已上線成功。
+- [x] 6.1 僅在 Stage 5 通過且有對應雲端操作授權後，核對當時免費方案、D1 額度與兩組 Bot／Worker／D1／頻道目標及最小權限，含指定閱讀者與 Bot 管理角色的身分；保留不含秘密的清單，不自動升級付費方案。
+  - 2026-12-19：Stage 5.4 通過後完成唯讀核對。Workers Free、官方額度、兩組 Worker 部署版本、Bot／guild／頻道與角色權限、指定閱讀者及 D1 目標均已記錄；測試 D1 為 APAC、3 tables、45,056 bytes，近 24 小時 10 rows read／15 rows written，無待 migration；正式 D1 尚未建立，留待 6.4。未升級付費、未修改或部署資源；帳號整體剩餘額度無法由本次資料確認，詳見 [驗收紀錄](acceptance.md)。
+- [x] 6.2 取得測試環境授權後建立／確認測試 D1，核對並套用新增型 migrations、設定秘密、先註冊 dry run 再部署及註冊單一測試 `/record`；確認正式設定及資料未變。
+  - 2026-12-19：確認測試 D1 ID `48b21345-bf49-4a1e-bf55-3d576ad7c005`、3 張表且無待套用 migration；從被 Git 忽略的測試 `.dev.vars` 成功設定 7 個 Worker secrets，未讀出或記錄秘密值。`npm run build:test` dry run 通過且只綁定 `diary-test`；測試 Worker 部署成功，版本 `a89f7e11-1930-49af-a0b8-b604efe28a90`。測試 guild command API 確認 `/record` 已註冊且原 `/ping` 保留。正式 Worker 仍為版本 `5021c2d7-255f-4aed-86d7-4410e533bf8a`，正式環境未修改；Stage 6.3 尚未開始。細節見 [驗收紀錄](acceptance.md)。
+- [x] 6.3 在手機、電腦及不同指令頻道完成測試驗收：私人表單、取消、今天／補寫／未來拒絕、4,000 長文分段、同日多筆、重送、可控的頻道權限失敗與恢復後按鈕補送、已確認段落不重送、操作提示及 `/ping` 回歸；確認指定閱讀者可看頻道但不能操作日記、未列名帳號不可閱讀，第二帳號不可用就記錄人工未測與自動證據，不偽造通過。
+  - 2026-12-19：已完成測試環境人工驗收：電腦／手機記錄、取消、今天／過去／未來日期、同日多筆、不同指令頻道、長文、mention／預覽抑制、`/ping`、權限失敗後重試，以及指定閱讀者與未列名帳號的讀取／操作限制均有結果。私人重試按鈕無法由指定閱讀者在 Discord UI 操作，新增 `tests/record.test.ts` 指定 ID 回歸案例，核對私人拒絕且不碰 D1／Discord；`tests/record.test.ts` 89 項、`tests/entry-display.test.ts` 36 項與 typecheck 通過。部分送達後只補送未確認片段由自動測試驗證，沒有在真實 Discord 人為製造中途失敗。部署 D1 的該次重試筆數未獨立查詢；本機自動測試及畫面結果記錄於 [驗收紀錄](acceptance.md)。OpenSpec strict validation 通過；Stage 6.4／6.5 未執行。
+- [x] 6.4 正式環境另有對應授權後，核對目標與既有資料還原點／匯出，套用新增型 migrations、配置獨立頻道、指定閱讀者及秘密、部署與註冊正式 `/record` 並重做必要驗收；確認測試仍可用、資料未混用，不刪資料配合程式回退。
+  - 2026-12-19：使用者明確授權並完成正式 rollout。正式 D1 新建、`0001` migration、7 個 secrets、dry run、Worker 版本 `e8307181-a0a5-4795-be44-3d833b938fd5` 部署及 `/record` 註冊完成，`/ping` 保留。正式 `/ping`、`/record` 開啟／取消、正式保存與頻道顯示均通過；正式 D1 有 1 筆 `sent` Entry／1 段送達，測試 D1 筆數前後均為 7。兩組 endpoint、指令、D1 分離；無既有正式資料需匯出，無刪除資料或付費升級。驗收細節見 [acceptance.md](acceptance.md)。
+- [x] 6.5 留下環境、版本、migrations、時間、預期／實際結果、人工未測、回復步驟與已知限制；全部必要驗收完成才結案，未操作的項目保持未勾選，不把本機通過或背景工作啟動寫成已上線成功。
+  - 2026-12-19：Stage 6.1–6.4 的部署與驗收結果、D1 migration／建立時間、Worker 版本與部署時間、預期／實際結果、未執行的實機情境、回復命令、資料保護及免費額度限制已整理於 [驗收紀錄](acceptance.md)。OpenSpec strict validation 通過；無日記原文或秘密值寫入文件。Change tasks 為 29/29；本次沒有 commit、push、merge 或歸檔。

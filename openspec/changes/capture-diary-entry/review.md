@@ -160,7 +160,7 @@ Stage 5 通過，5.1–5.3 可勾選；Stage 6 五項保持未勾選。本次未
 - [Discord Guild](https://docs.discord.com/developers/resources/guild#get-guild) 與 [Get Guild Roles](https://docs.discord.com/developers/resources/guild#get-guild-roles)：owner_id 與 roles 的 permissions；不需列舉成員。
 - [Discord Interactions](https://docs.discord.com/developers/interactions/receiving-and-responding#create-interaction-response) 與 [Status Codes](https://docs.discord.com/developers/topics/opcodes-and-status-codes#json-json-error-codes)：初次 callback、原結果 PATCH、40060 表示已確認。
 
-## Stage 5.4 Finding Fixes — Follow-up Review Pending
+## Stage 5.4 Finding Fixes — Follow-up Review Record
 
 - 原審查：使用者提供的獨立 Change Review；比較基準 `f68edd4f5eae06977735f82ae1b86e81d1a07435`，審查前 HEAD `dac3703ef2034e676f4c3deb87bba3a8eedaac37`。原 finding 與本次修正前版本一併保留於本節。
 - 本文件前段的 Acceptance Boundary 記錄的是新增指定閱讀者前的舊結論；現行閱讀權限以變更規格與本節修正為準。
@@ -172,7 +172,7 @@ Stage 5 通過，5.1–5.3 可勾選；Stage 6 五項保持未勾選。本次未
 - 修正前紅燈：新增的回歸測試在修正前有 3 項失敗，分別指出錯誤 ID 被 preflight 接受、執行期仍開啟表單，以及隱私提示仍使用舊文字。
 - 修正後證據：`npm test` 301 項通過；`npm run typecheck` 通過；`npx openspec validate capture-diary-entry --strict` 通過；`npm run check:environments -- --examples` 通過；`git diff --check` 通過。完整測試須將 `XDG_CONFIG_HOME` 指向可寫的暫存目錄；否則沙箱阻擋 Wrangler 寫入使用者設定目錄。Workers 靜態分析仍顯示沙箱無法讀取父目錄的警告，但八個測試檔均完整通過。
 - 環境限制：正式 `environments/production/.dev.vars` 仍不存在，因此未檢查實際正式 ID；假範例只驗證工具流程，不能代替正式環境核對。沒有執行真實 Discord、Worker 或部署操作。
-- **狀態：**程式與文件修正已完成，獨立 Follow-up Review 尚待執行；不得勾選 Stage 5.4 或繼續 Stage 6。Follow-up 應以上述固定基準比較目前工作樹，逐項複查原四項 findings、直接受影響路徑及回歸測試。
+- **原審查時狀態：**程式與文件修正已完成，獨立 Follow-up Review 尚待執行；不得勾選 Stage 5.4 或繼續 Stage 6。後續結果記於本節末。
 
 修正後檔案指紋（SHA256）：
 
@@ -187,3 +187,50 @@ Stage 5 通過，5.1–5.3 可勾選；Stage 6 五項保持未勾選。本次未
 | `src/record-capture.ts` | `52082037cca05e2aea707f515795880bade29069d71dbf218cac6ca775ad02b9` |
 | `tests/record.test.ts` | `c6b9ec47fa761a686befc02ae64821d8e86e41fe76f4469e5173f65b059e8611` |
 | `tests/tooling/check-environments.test.ts` | `b11355d055ba4628ae9193f5d939ceb49b9d54993a1edc008a6491ede62b6d83` |
+
+## Follow-up Review Result — 2026-12-19
+
+- 類型：Follow-up Review。固定比較基準 `f68edd4f5eae06977735f82ae1b86e81d1a07435`；待審 commit／HEAD `07528ac7bc258c2bf73c94036769a84f550df1f2`。只複查 Stage 5.4 原四項 findings、直接受影響路徑及相關回歸測試；`DISCUSSION.md` 與 `docs/discussions/2026-12.md` 不在程式行為範圍。開始審查時工作樹乾淨。
+- 本輪依據目標版本的程式、文件、測試案例與本檔既有測試紀錄；未重跑測試。沒有部署、commit 或 push。以下檔案行號指目標版本。
+- **原 Must Fix 1 — 實作修正已解決；正式設定仍待驗證。** `src/diary-reader.ts:2` 是共享的規格 ID；`scripts/check-environments.ts:21–30,58–60` 對實際 `.dev.vars` 拒絕缺值、格式錯誤、非指定 ID 及兩環境不一致；`--examples` 會刻意略過固定 ID 比對，只能驗證範例流程。`src/discord.ts:167–175` 對執行期的 `/record`、表單提交與重試共用日記設定要求同一固定 ID。`tests/tooling/check-environments.test.ts:45–85` 及 `tests/record.test.ts:118–132` 覆蓋錯誤 ID、各互動拒絕及不觸碰 D1／Discord。實際影響是錯誤讀者設定不會開啟操作或資料路徑。**Must Fix／驗收限制：**`environments/production/.dev.vars` 不存在，正式閱讀者 ID 尚未核實；範例檢查不能替代核對，因此正式環境安全與 Stage 5.4 不得宣稱通過。
+- **原 Must Fix 2 — 文件修正已解決；真實頻道尚未驗收。** `acceptance.md:26` 及 `docs/operations/discord-bot.md:136` 明列本人、指定閱讀者、以 `managed: true` 和 `tags.bot_id` 核對的該環境 Bot managed role，以及拒絕其他角色／未列名成員；亦保留 guild owner 與 Administrator 規則。`src/entry-display.ts:63–82` 落實相同讀者規則；`tests/entry-display.test.ts:53–84,86–97,120–145` 覆蓋指定讀者和對應 Bot role、錯誤 managed 身分、缺 reader 覆寫及額外讀者拒絕。直接影響是驗收步驟不再把合法讀者或對應 Bot role 誤判為違規。測試使用模擬 Discord API；不能證明真實頻道已通過。
+- **原 Should Fix 1 — 已解決。** `src/record-capture.ts:98`、`src/discord.ts:202–206,240–244,328–330` 的隱私與設定提示已包含指定閱讀者；`docs/operations/discord-bot.md:88,107,163` 同步閱讀者 ID 與角色核對規則。`tests/record.test.ts:118–132,146–165` 驗證缺少／錯誤設定的私人提示、隱私失敗提示、Entry 保留及修正權限後重試。直接影響是使用者得到符合實際閱讀規則的排查指引。
+- **原 Should Fix 2 — 驗收指示已解決；現場驗收未執行。** `tasks.md:59` 與 `acceptance.md:91` 已分開要求：指定閱讀者可讀頻道但不能使用 `/record` 或重試；未列名帳號不可閱讀。`tests/record.test.ts:982–999` 以指定 ID 驗證不能開啟／提交表單且不觸碰 D1／Discord；`:168–179` 有一般未授權帳號的重試拒絕測試，但沒有以指定閱讀者 ID 專門驗證重試。`tests/entry-display.test.ts` 的可讀／拒絕案例是模擬 API。故文件 finding 已解決；自動覆蓋仍有一項 Should Fix 測試缺口，且 `acceptance.md:82–91` 明示人工驗收未開始，不能宣稱 Stage 6 通過。
+- 記錄的修正後驗證為 `npm test` 301 項、typecheck、OpenSpec strict validation、範例環境檢查及 `git diff --check` 通過（見上方修正後證據）；本輪未獨立重跑。正式環境設定與真實 Discord 權限均未驗證。
+- **本輪結論：Stage 5.4 不通過／保持未勾選。** 原四項程式或文件修正已有對應證據；正式讀者設定及真實隱私驗收仍未驗證，且 Stage 6 未執行。Should Fix 的指定閱讀者重試測試缺口已記錄；不得以本機測試或範例檢查代替正式環境及人工隱私驗收。
+
+## Post-review Environment Verification — 2026-12-19
+
+- 本節是對既有 Follow-up Review 結果的環境證據更新，不是第二次程式碼 Review；沒有改產品程式，也沒有重跑測試。
+- 正式 `.dev.vars` 建立並修正 Public Key 後，`npm run check:environments` 通過：ID 格式與環境隔離、application／guild／Bot token 與各自註冊設定及兩組 registration dry run 均通過；Public Key 僅檢查格式與未共用，沒有透過 Discord API 獨立驗證其值。沒有輸出 token，也沒有上傳 secret。
+- Cloudflare 只讀檢查：使用者已於 2026-12-18 確認 Workers Free。官方文件複核見 [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)、[D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) 與 [D1 limits](https://developers.cloudflare.com/d1/platform/limits/)。遠端僅列出測試 D1 `diary-test`；最新 `d1 info` 為 APAC、3 tables、45,056 bytes、最近 24 小時 10 rows read／15 rows written、9 read queries／4 write queries；migration 清單無待套用。正式 D1 不存在。未讀日記內容或修改遠端資料。
+- 最新兩組 Discord API 核對：測試與正式 Bot 身分、guild owner、目標文字頻道、指定閱讀者、對應 managed Bot role 與無 Administrator 均符合。兩組 `@everyone` 均明確拒絕 View Channel，沒有其他閱讀授權；兩組 Bot role 均只有 View Channel／Send Messages，沒有 Administrator。指定閱讀者及 Bot 可閱讀對應頻道。
+- Wrangler 部署清單唯讀確認：`diary-test` 目前 100% 版本為 `157df2c9-d4b4-4af6-bea3-5c4b2beeae32`；`diary-production` 目前 100% 版本為 `5021c2d7-255f-4aed-86d7-4410e533bf8a`；兩者最近部署時間為 2026-11-04。本輪未部署。
+- **目前狀態：** Stage 5.4 的獨立 Change／Follow-up Review 及兩組即時隱私核對均完成；Should Fix「指定閱讀者重試」的自動測試缺口已記錄並延至 Stage 6.3 的人工驗收。Stage 5.4 已通過。Stage 6.1 的方案、額度與兩組環境目標及最小權限亦完成唯讀核對；Stage 6.1 已通過。正式 D1 尚未建立，留待 6.4。沒有部署、發送日記、修改雲端資源或輸出秘密。
+
+## Stage 6.3 Deferred Finding Evidence Update — 2026-12-19
+
+- 這是 Stage 6.3 的測試證據補記，不是新的獨立 Review。指定閱讀者看得到擁有者的私人「重試顯示」按鈕以外的任何部分；該按鈕為 ephemeral，因此無法用閱讀者帳號在 Discord UI 手動點擊。
+- 在 `tests/record.test.ts` 新增指定閱讀者 ID 送出重試互動的回歸測試，確認回覆為僅本人可見的「無法使用此指令」，且不讀取 D1、不呼叫 Discord 出站 API。這補上原 Should Fix 2 延後處理的自動測試缺口。
+- 驗證：`tests/record.test.ts` 89 項、`tests/entry-display.test.ts` 36 項、`npm run typecheck` 均通過。Workers 靜態分析因沙箱不能讀取父目錄顯示警告，但兩個測試檔的案例均執行完成。本記錄不宣稱執行了新的獨立 Follow-up Review。
+
+## Focused Follow-up Review — 2026-12-19
+
+- 類型：Follow-up Review。固定比較基準 `07528ac7bc258c2bf73c94036769a84f550df1f2`；待審版本為目前工作樹（`HEAD` 同為該 SHA，加上未提交差異）。`git log 07528..HEAD` 沒有新 commit；實際審查 `git diff 07528 -- src/record-capture.ts tests/record.test.ts environments/test/wrangler.jsonc environments/production/wrangler.jsonc`，4 個檔案、64 insertions／8 deletions。
+- 範圍只含 Discord 確認失敗診斷、指定閱讀者重試測試，以及兩組 Wrangler 環境設定；不重審已完成的 Stage 5.4 findings。由 Standards 與 Spec 兩個獨立角度檢視。
+
+### Standards — 0 findings
+
+- **Must Fix：0；Should Fix：0；Optional：0。** `src/record-capture.ts:135–138,219–251` 的確認失敗路徑只記錄固定標籤、受限的 reason／時間／HTTP 數值與格式受限的錯誤名稱／代碼；不記錄例外訊息、請求本文、互動 token、日記原文或堆疊。只有 callback 回 `204` 才進入保存；其他狀態在 `runRecordOperation` 提早結束。
+- 兩份設定仍有不同 Worker 與 D1：測試 `diary-test`／`48b21345-bf49-4a1e-bf55-3d576ad7c005`，正式 `diary-production`／`bfefbe09-714c-4754-8ad2-44e91e123fa0`；兩邊一致加入 `fetch_redirect_error`。新增測試以指定閱讀者 ID 驗證私人拒絕，且不碰 D1／Discord（`tests/record.test.ts:181–190`）。未發現適用規範違反或相關 code smell。
+
+### Spec — 0 findings
+
+- **Must Fix：0；Should Fix：0；Optional：0。** `design.md:63` 要求只有 Discord callback HTTP `204` 才保存並更新私人結果；目前 `acknowledgeRecord()` 僅對 `204` 回 `{ ok: true }`，其餘回應均停止後續操作（`src/record-capture.ts:135–138,219–237`）。
+- `discord-command-access/spec.md:61` 禁止日誌包含憑證、完整本文或例外堆疊；新增診斷只取白名單欄位，符合要求。該 spec `:83–85` 要求測試與正式環境、D1 分開，設定符合。`diary-entry-capture/spec.md:80–81` 要求指定閱讀者不能操作重試；新增案例核對私人拒絕且不觸碰 D1／Discord。
+
+### 驗證與結論
+
+- `npm test -- tests/record.test.ts`：89 項通過。Workers 靜態分析有沙箱無法讀取父目錄的警告，但該測試檔完整通過。
+- `npm run typecheck`：通過。未重跑完整測試套件、未呼叫真實 Discord／Cloudflare API、未部署；本輪未執行獨立 runtime log capture，因此診斷輸出的隱私檢查以程式碼欄位白名單為證據。
+- Follow-up Review 結論：原始 Stage 5.4 review 不需重做；本次限定差異無 Must Fix、Should Fix 或 Optional findings，可結束本輪。

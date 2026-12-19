@@ -178,6 +178,17 @@ it.each([
   expect(outbound).not.toHaveBeenCalled();
 });
 
+it('指定閱讀者不能操作重試，且不碰資料庫與 Discord', async () => {
+  const { bindings, readDatabase, outbound } = unusedResources();
+  const { response } = await send(retryDisplay(`retry:submission:${submissionId}`, {
+    member: { user: { id: designatedDiaryReaderId } },
+  }), bindings);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ type: 4, data: { content: '無法使用此指令', flags: 64 } });
+  expect(readDatabase).not.toHaveBeenCalled();
+  expect(outbound).not.toHaveBeenCalled();
+});
+
 it('重試本次提交時只查既有資料，沒有紀錄便停止', async () => {
   await freshDatabase();
   const { publish, update } = mockDiscordReplies();
