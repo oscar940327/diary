@@ -1,6 +1,6 @@
 # Diary 目前方向
 
-更新日期：2026-12-19。這份文件只放現況，不累積完整對話。
+更新日期：2026-12-20。這份文件只放現況，不累積完整對話。
 [技術選擇](docs/tech-stack.md)｜[討論索引](docs/discussions/README.md)｜[第一個 change](openspec/changes/archive/2026-11-18-bootstrap-discord-bot/proposal.md)
 
 ## 已確認
@@ -13,7 +13,7 @@
 - 手機與電腦都能記錄生活瑣事、滑動閱讀過往內容，也能按日期查閱。
 - 希望零付費運作，不使用 Supabase，不自動改用付費方案。
 - 保留測試與正式兩組環境，銜接未來真實日記的保存；用途與原因見 [技術選擇](docs/tech-stack.md)。
-- Diary 保存私人紀錄；note-garden 展示可公開的筆記與知識。
+- Diary 保存私人紀錄；note-garden 展示可公開的筆記與知識，原文目前存於 Markdown/Git repo。
 - 考慮未來 Agent、提醒與網頁入口的擴充性，核心日記邏輯不綁定 Discord。
 - 採 OpenSpec 規格驅動開發，直接以 tasks 的編號分組控制範圍；每次 apply 由使用者指定 stage，不額外建立 tickets 或 ADR，保留 TDD 與新 session 獨立審查。
 - 每個 change 先從 `main` 建立專用分支，再實作、commit 並透過 PR 審查，不直接在 `main` 提交實作。
@@ -44,6 +44,7 @@
 - 核心方向是用手機低阻力記下當下想法；短句可先保存，有空時再寫完整內容。資料庫分開保存台北歸屬日期與提交時的 UTC 記錄時間。大型 Activity 編輯器不是必要入口，是否保留為長文選用畫面可依實際使用再決定。
 - 已把記錄時間加入 browse-diary-by-date、search-diary-records、answer-from-diary 的概要提案；細化時仍需決定單一時刻的搜尋範圍與附近／無結果時的回答方式。記錄時間不代表事件發生時間，沒有日記時 Agent 不應猜測。
 - Agent、提醒與其他入口的開始時機，以及免費模型的品質與額度。
+- Note Garden 與 Diary 的 Agent 整合尚未決定。目標是讓 Agent 搜尋整個 Note Garden；目前建議保留各自來源、共用檢索，排在 Diary 目前工作後另做，先從 Discord `/ask` 開始。索引與搜尋方式、多輪問答及 Note Garden 網頁入口仍待決定。
 - 是否調整目前的指令授權或自訂流量限制，仍待討論；目前保留 Discord 簽章驗證、伺服器與擁有者核對。
 - .scratch 與其他歷史文件是否另行清理。
 ## 下一步
