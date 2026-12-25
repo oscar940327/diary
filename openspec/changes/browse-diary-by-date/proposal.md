@@ -37,6 +37,6 @@
 
 ## Dependencies
 
-- 必要前置：capture-diary-entry 的規格與 D1 runtime 均須存在於實作基準，並能查詢 Entry 日期、建立時間、原文及已確認訊息位置。PR #6 只同步／歸檔文件；若合併後 main 仍沒有 runtime，須先以獨立工作補齊前置能力，本 change 不承接該實作。
+- 必要前置：capture-diary-entry 的 D1 runtime 必須在實作基準上可用，能查詢 Entry 日期、建立時間、原文及已確認訊息位置。目前 main 已含該 runtime；PR #6 是文件同步／歸檔，不是程式前置。開始實作前仍須核對實作分支的 schema 與讀取介面。
 - 必要前置：沿用 bootstrap-discord-bot 的簽章驗證、伺服器與擁有者授權方式。
 - 建議順序：在日記記錄能力後進行，提供日常記錄與按日期回顧的基本流程。

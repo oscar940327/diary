@@ -2,7 +2,7 @@
 
 ## Context
 
-動機與範圍見 proposal.md，外部行為以 specs/diary-date-browsing/spec.md 為準。日期瀏覽預期使用 capture-diary-entry 保存的日記歸屬日期、UTC 建立時間、Original Content 和分段訊息識別；此 change 不負責建立或改寫日記資料。PR #6 只同步／歸檔文件，未帶入 capture runtime；實作前需另外確認目前 main 有可用的資料模型與讀取程式。若沒有，先停下本 change，將 runtime 基礎另行規劃。
+動機與範圍見 proposal.md，外部行為以 specs/diary-date-browsing/spec.md 為準。main 已有 capture-diary-entry 的 D1 runtime，含日記歸屬日期、UTC 建立時間、Original Content 與分段訊息識別；PR #6 只同步／歸檔規格文件。此 change 使用現有資料表與讀取基礎，不建立或改寫日記資料；實作時先核對目標分支的 schema 與 query 介面。
 
 ## Goals / Non-Goals
 

@@ -2,9 +2,9 @@
 
 ## 1. 唯讀查詢基礎
 
-- [ ] 1.1 確認 capture-diary-entry 規格已合併，且 main 也含有可用的 D1 runtime、Entry 歸屬日期、建立時間、原文與已送達訊息識別；PR #6 只含文件，若 runtime 不在 main，本 change 保持 blocked 並先另行補齊前置能力
+- [ ] 1.1 核對 capture-diary-entry 的 D1 schema 與讀取介面在實作分支可用，確認涵蓋 Entry 歸屬日期、建立時間、原文及已送達訊息識別；以 migration 與既有 storage tests 通過作為驗證
 - [ ] 1.2 先寫失敗測試涵蓋最近 10 個日期、每日筆數與片段、新舊游標，再完成 D1 唯讀查詢；確認測試通過且不修改已存 Entry
-- [ ] 1.3 先寫失敗測試涵蓋精確日期篩選、同日穩定排序、無結果日期與 UTC 到台北時間轉換，再完成查詢；確認測試通過
+- [ ] 1.3 先寫失敗測試涵蓋 entry_date 精確篩選、application／owner／guild 範圍、created_at 與 ID 穩定排序及空結果，再完成 D1 唯讀日期查詢；確認測試通過
 
 ## 2. Discord 日期索引
 
