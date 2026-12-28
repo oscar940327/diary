@@ -14,6 +14,7 @@
     "build:production": "wrangler deploy --dry-run --cwd environments/production --config wrangler.jsonc --outdir ../../dist/production",
     "register:ping": "node --env-file-if-exists=.env.registration scripts/register-ping.ts",
     "register:record": "node --env-file-if-exists=.env.registration scripts/register-ping.ts --command record",
+    "register:days": "node --env-file-if-exists=.env.registration scripts/register-ping.ts --command days",
     "check:environments": "node scripts/check-environments.ts",
     "test": "vitest run",
     "test:watch": "vitest",

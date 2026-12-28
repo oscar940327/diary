@@ -148,6 +148,35 @@ describe('Discord single-command registration tool', () => {
   });
 
   it.each([
+    ['test', '111111111111111111', '333333333333333333'],
+    ['production', '222222222222222222', '444444444444444444'],
+  ])('/days dry run for %s reports only the selected environment target', async (environment, applicationId, guildId) => {
+    const result = await runRegistration(['--command', 'days', '--env', environment, '--dry-run'], env);
+
+    expect(result).toEqual({ environment, applicationId, guildId, command: 'days', dryRun: true });
+    expect(http).not.toHaveBeenCalled();
+    expect(JSON.stringify(result)).not.toMatch(/fake-test-token|fake-production-token/);
+  });
+
+  it.each([
+    ['test', '111111111111111111', '333333333333333333', 'fake-test-token'],
+    ['production', '222222222222222222', '444444444444444444', 'fake-production-token'],
+  ])('registers only the /days command for %s guild', async (environment, applicationId, guildId, token) => {
+    const result = await runRegistration(['--env', environment, '--command', 'days'], env);
+
+    expect(http).toHaveBeenCalledExactlyOnceWith(
+      `https://discord.com/api/v10/applications/${applicationId}/guilds/${guildId}/commands`,
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ Authorization: `Bot ${token}` }),
+        body: JSON.stringify({ name: 'days', type: 1, description: '瀏覽日記日期' }),
+      }),
+    );
+    expect(result).toMatchObject({ environment, applicationId, guildId, command: 'days', dryRun: false });
+    expect(JSON.stringify(result)).not.toContain(token);
+  });
+
+  it.each([
     ['--command', 'record'], ['--env', 'test', '--command'], ['--env', 'test', '--command', 'other'],
     ['--env', 'test', '--command', 'record', '--command', 'ping'],
     ['--env', 'test', '--command', 'record', '--dry-run', '--dry-run'],
