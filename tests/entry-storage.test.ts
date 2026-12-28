@@ -1,7 +1,13 @@
 import { applyD1Migrations, reset, type D1Migration } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { beforeEach, expect, it } from 'vitest';
-import { findEntryBySubmission, saveEntry, type EntrySubmission, listEntriesByDate } from '../src/entry-storage';
+import {
+  findEntryBySubmission,
+  listEntriesByDate,
+  listEntryDateSummaries,
+  saveEntry,
+  type EntrySubmission,
+} from '../src/entry-storage';
 
 declare global {
   namespace Cloudflare {
@@ -200,4 +206,151 @@ it.each([
   }, '2026-11-23');
 
   expect(result).toEqual([]);
+});
+
+const dateBrowseScope = {
+  applicationId: '111111111111111111',
+  ownerId: '222222222222222222',
+  guildId: '333333333333333333',
+};
+
+function dateBrowseSubmission(
+  entryDate: string,
+  submissionId: string,
+  createdAt: string,
+  originalContent: string,
+): EntrySubmission {
+  return {
+    ...dateBrowseScope,
+    submissionId,
+    originalContent,
+    requestedDate: entryDate,
+    entryDate,
+    createdAt,
+  };
+}
+
+it('lists the 10 newest dates with each date count and the newest entry snippet', async () => {
+  const dates = [
+    '2026-11-14', '2026-11-15', '2026-11-16', '2026-11-17',
+    '2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21',
+    '2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25',
+  ];
+  const savedSubmissions: EntrySubmission[] = [];
+
+  for (const entryDate of dates) {
+    const submissionForDate = dateBrowseSubmission(
+      entryDate,
+      `browse-${entryDate}-early`,
+      `${entryDate}T08:00:00.000Z`,
+      `較早內容 ${entryDate}`,
+    );
+    savedSubmissions.push(submissionForDate);
+    await saveEntry(env.DB, submissionForDate);
+  }
+
+  await saveEntry(env.DB, {
+    ...dateBrowseSubmission(
+      '2026-12-01',
+      'browse-other-owner',
+      '2026-12-01T08:00:00.000Z',
+      '其他範圍的日記',
+    ),
+    ownerId: '888888888888888888',
+  });
+
+  const longLatestContent = `${'日'.repeat(79)}🫠還有後續文字`;
+  const latestSubmission = dateBrowseSubmission(
+    '2026-11-25',
+    'browse-2026-11-25-late',
+    '2026-11-25T09:00:00.000Z',
+    longLatestContent,
+  );
+  savedSubmissions.push(latestSubmission);
+  await saveEntry(env.DB, latestSubmission);
+
+  const beforeQuery = await Promise.all(
+    savedSubmissions.map(item => findEntryBySubmission(env.DB, item)),
+  );
+  const page = await listEntryDateSummaries(env.DB, dateBrowseScope);
+  const afterQuery = await Promise.all(
+    savedSubmissions.map(item => findEntryBySubmission(env.DB, item)),
+  );
+
+  expect(page.dates).toEqual([
+    { entryDate: '2026-11-25', entryCount: 2, snippet: `${'日'.repeat(79)}🫠` },
+    { entryDate: '2026-11-24', entryCount: 1, snippet: '較早內容 2026-11-24' },
+    { entryDate: '2026-11-23', entryCount: 1, snippet: '較早內容 2026-11-23' },
+    { entryDate: '2026-11-22', entryCount: 1, snippet: '較早內容 2026-11-22' },
+    { entryDate: '2026-11-21', entryCount: 1, snippet: '較早內容 2026-11-21' },
+    { entryDate: '2026-11-20', entryCount: 1, snippet: '較早內容 2026-11-20' },
+    { entryDate: '2026-11-19', entryCount: 1, snippet: '較早內容 2026-11-19' },
+    { entryDate: '2026-11-18', entryCount: 1, snippet: '較早內容 2026-11-18' },
+    { entryDate: '2026-11-17', entryCount: 1, snippet: '較早內容 2026-11-17' },
+    { entryDate: '2026-11-16', entryCount: 1, snippet: '較早內容 2026-11-16' },
+  ]);
+  expect(page).toMatchObject({ hasOlder: true, hasNewer: false });
+  expect(afterQuery).toEqual(beforeQuery);
+});
+
+it('uses older and newer date cursors without repeating or skipping dates', async () => {
+  const dates = [
+    '2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05',
+    '2026-11-06', '2026-11-07', '2026-11-08', '2026-11-09', '2026-11-10',
+    '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-14', '2026-11-15',
+    '2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20',
+    '2026-11-21', '2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25',
+  ];
+
+  for (const entryDate of dates) {
+    await saveEntry(env.DB, dateBrowseSubmission(
+      entryDate,
+      `cursor-${entryDate}`,
+      `${entryDate}T08:00:00.000Z`,
+      `日記 ${entryDate}`,
+    ));
+  }
+
+  const newestPage = await listEntryDateSummaries(env.DB, dateBrowseScope);
+  await saveEntry(env.DB, dateBrowseSubmission(
+    '2026-11-26',
+    'cursor-added-after-first-page',
+    '2026-11-26T08:00:00.000Z',
+    '之後新增的日記',
+  ));
+  const olderPage = await listEntryDateSummaries(env.DB, dateBrowseScope, {
+    entryDate: newestPage.dates.at(-1)!.entryDate,
+    direction: 'older',
+  });
+  const oldestPage = await listEntryDateSummaries(env.DB, dateBrowseScope, {
+    entryDate: olderPage.dates.at(-1)!.entryDate,
+    direction: 'older',
+  });
+  const backToNewerPage = await listEntryDateSummaries(env.DB, dateBrowseScope, {
+    entryDate: olderPage.dates[0]!.entryDate,
+    direction: 'newer',
+  });
+  const newestDatesAfterInsert = await listEntryDateSummaries(env.DB, dateBrowseScope, {
+    entryDate: newestPage.dates[0]!.entryDate,
+    direction: 'newer',
+  });
+
+  expect(newestPage.dates.map(item => item.entryDate)).toEqual([
+    '2026-11-25', '2026-11-24', '2026-11-23', '2026-11-22', '2026-11-21',
+    '2026-11-20', '2026-11-19', '2026-11-18', '2026-11-17', '2026-11-16',
+  ]);
+  expect(olderPage.dates.map(item => item.entryDate)).toEqual([
+    '2026-11-15', '2026-11-14', '2026-11-13', '2026-11-12', '2026-11-11',
+    '2026-11-10', '2026-11-09', '2026-11-08', '2026-11-07', '2026-11-06',
+  ]);
+  expect(oldestPage.dates.map(item => item.entryDate)).toEqual([
+    '2026-11-05', '2026-11-04', '2026-11-03', '2026-11-02', '2026-11-01',
+  ]);
+  expect(backToNewerPage.dates.map(item => item.entryDate)).toEqual(newestPage.dates.map(item => item.entryDate));
+  expect(newestPage).toMatchObject({ hasOlder: true, hasNewer: false });
+  expect(olderPage).toMatchObject({ hasOlder: true, hasNewer: true });
+  expect(oldestPage).toMatchObject({ hasOlder: false, hasNewer: true });
+  expect(backToNewerPage).toMatchObject({ hasOlder: true, hasNewer: true });
+  expect(newestDatesAfterInsert.dates.map(item => item.entryDate)).toEqual(['2026-11-26']);
+  expect(newestDatesAfterInsert).toMatchObject({ hasOlder: true, hasNewer: false });
 });

@@ -139,3 +139,82 @@ export async function listEntriesByDate(db: D1Database, scope: EntryScope, entry
 
   return results
 }
+
+export type EntryDateCursor = {
+  entryDate: string;
+  direction: 'older' | 'newer';
+};
+
+export type EntryDateSummary = {
+  entryDate: string;
+  entryCount: number;
+  snippet: string;
+};
+
+export type EntryDatePage = {
+  dates: EntryDateSummary[];
+  hasOlder: boolean;
+  hasNewer: boolean;
+};
+
+type EntryDateSummaryRow = {
+  entryDate: string;
+  entryCount: number;
+  latestContent: string;
+};
+
+const entryDatePageSize = 10;
+
+export async function listEntryDateSummaries(
+  db: D1Database,
+  scope: EntryScope,
+  cursor?: EntryDateCursor,
+): Promise<EntryDatePage> {
+  const cursorFilter = cursor === undefined
+    ? ''
+    : cursor.direction === 'older'
+      ? 'AND entry_date < ?'
+      : 'AND entry_date > ?';
+  const order = cursor?.direction === 'newer' ? 'ASC' : 'DESC';
+  const statement = db.prepare(`
+    SELECT
+      entry_date AS entryDate,
+      COUNT(*) AS entryCount,
+      (
+        SELECT latest.original_content
+        FROM entries AS latest
+        WHERE latest.application_id = entries.application_id
+          AND latest.owner_id = entries.owner_id
+          AND latest.guild_id = entries.guild_id
+          AND latest.entry_date = entries.entry_date
+        ORDER BY latest.created_at DESC, latest.id ASC
+        LIMIT 1
+      ) AS latestContent
+    FROM entries
+    WHERE application_id = ? AND owner_id = ? AND guild_id = ?
+      ${cursorFilter}
+    GROUP BY entry_date
+    ORDER BY entry_date ${order}
+    LIMIT ?
+  `);
+  const { results } = await (cursor === undefined
+    ? statement.bind(scope.applicationId, scope.ownerId, scope.guildId, entryDatePageSize + 1)
+    : statement.bind(scope.applicationId, scope.ownerId, scope.guildId, cursor.entryDate, entryDatePageSize + 1)
+  ).all<EntryDateSummaryRow>();
+
+  const hasAnotherPage = results.length > entryDatePageSize;
+  const pageRows = results.slice(0, entryDatePageSize);
+  if (cursor?.direction === 'newer') {
+    pageRows.reverse();
+  }
+
+  return {
+    dates: pageRows.map(row => ({
+      entryDate: row.entryDate,
+      entryCount: row.entryCount,
+      snippet: Array.from(row.latestContent).slice(0, 80).join(''),
+    })),
+    hasOlder: cursor?.direction === 'newer' || (cursor?.direction !== 'newer' && hasAnotherPage),
+    hasNewer: cursor?.direction === 'older' || (cursor?.direction === 'newer' && hasAnotherPage),
+  };
+}
