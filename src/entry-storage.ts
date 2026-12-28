@@ -140,6 +140,38 @@ export async function listEntriesByDate(db: D1Database, scope: EntryScope, entry
   return results
 }
 
+export async function entryLinks(db: D1Database, entryId: string, guildId: string) {
+  const { results } = await db.prepare(`
+    SELECT channel_id AS channel, message_id AS message FROM entry_messages
+    WHERE entry_id = ? AND status = 'sent' ORDER BY position
+  `).bind(entryId).all<{ channel: string; message: string }>();
+  return results.map(({ channel, message }) =>
+    'https://discord.com/channels/' + guildId + '/' + channel + '/' + message);
+}
+
+export type EntryCursor = { id: string; direction: 'older' | 'newer' };
+
+export async function readEntryPage(db: D1Database, scope: EntryScope, date: string, cursor?: EntryCursor) {
+  // 每次以目前 Entry 的識別重新定位，新增資料只會改變顯示的排名。
+  const target = cursor ? '(SELECT rank FROM ranked WHERE id = ?) + ?' : '1';
+  const query = db.prepare(`
+    WITH ranked AS (
+      SELECT id, created_at AS createdAt,
+        ROW_NUMBER() OVER (ORDER BY created_at DESC, id ASC) AS rank,
+        COUNT(*) OVER () AS total
+      FROM entries
+      WHERE application_id = ? AND owner_id = ? AND guild_id = ? AND entry_date = ?
+    )
+    SELECT ranked.*, entries.original_content AS originalContent
+    FROM ranked JOIN entries ON entries.id = ranked.id WHERE rank = ${target}
+  `);
+  const args = [scope.applicationId, scope.ownerId, scope.guildId, date];
+  if (cursor) args.push(cursor.id, cursor.direction === 'older' ? '1' : '-1');
+  return query.bind(...args).first<Pick<Entry, 'id' | 'originalContent' | 'createdAt'> & {
+    rank: number; total: number;
+  }>();
+}
+
 export type EntryDateCursor = {
   entryDate: string;
   direction: 'older' | 'newer';
@@ -214,7 +246,7 @@ export async function listEntryDateSummaries(
       entryCount: row.entryCount,
       snippet: Array.from(row.latestContent).slice(0, 80).join(''),
     })),
-    hasOlder: cursor?.direction === 'newer' || (cursor?.direction !== 'newer' && hasAnotherPage),
+    hasOlder: cursor?.direction === 'newer' || hasAnotherPage,
     hasNewer: cursor?.direction === 'older' || (cursor?.direction === 'newer' && hasAnotherPage),
   };
 }

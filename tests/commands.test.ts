@@ -48,14 +48,14 @@ describe('Owner-only Discord commands', () => {
     },
   );
 
-  it('denies an unauthorized /days request before touching D1', async () => {
+  it('denies an unauthorized /browse request before touching D1', async () => {
     const prepare = vi.fn(() => {
       throw new Error('D1 must not be queried for an unauthorized user');
     });
     const db = { prepare } as unknown as D1Database;
     const response = await send(command({
       member: { user: { id: '789012345678901234' } },
-      data: { id: '456789012345678902', name: 'days', type: 1 },
+      data: { id: '456789012345678902', name: 'browse', type: 1 },
     }), { ...discord.bindings, DB: db });
 
     expect(response.status).toBe(200);

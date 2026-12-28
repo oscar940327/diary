@@ -50,7 +50,7 @@
 ## 下一步
 
 - 下次開發開始時，提醒使用者可以選用 `guide-me` 逐步實作，是否啟用由使用者決定。入口見 [AGENTS.md](AGENTS.md)。
-- `browse-diary-by-date` 已在專用 change 分支展開 proposal、spec、design 與 tasks；規劃採 `/days` 日期索引與 `/day YYYY-MM-DD` 私下讀取原文。capture runtime 已在 main；PR #6 只同步／歸檔文件。apply 前由使用者選定要執行的 stage 範圍。
+- `browse-diary-by-date` 已在專用 change 分支展開 proposal、spec、design 與 tasks；規劃採 `/browse` 日期索引與 `/read YYYY-MM-DD` 私下讀取原文。capture runtime 已在 main；PR #6 只同步／歸檔文件。apply 前由使用者選定要執行的 stage 範圍。
 
 - `capture-diary-entry` runtime 已隨 PR #5 進入 main；歸檔與規格同步的 PR #6 尚待合併且僅含文件。其他功能提案仍在 `openspec/changes/`。
 - 操作見 [Discord Bot 文件](docs/operations/discord-bot.md)，歷史與最新補記見 [討論索引](docs/discussions/README.md)。

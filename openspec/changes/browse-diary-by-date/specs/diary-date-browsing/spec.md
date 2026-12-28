@@ -8,10 +8,10 @@
 
 ### Requirement: 瀏覽有日記的日期
 
-系統 SHALL 讓指定伺服器的擁有者使用 /days 瀏覽有 Entry 的日期。每頁 SHALL 顯示最多 10 個不同的日記歸屬日期，依日期由新到舊排列；每個日期 SHALL 顯示該日 Entry 數量，以及該日最新 Entry 的短片段。日期片段 SHALL 不超過 80 個 Unicode code point，不能改寫或取代保存的原文。結果 SHALL 提供較舊與較新的頁面導覽；翻頁不得重複或漏掉日期。若完全沒有 Entry，系統 SHALL 私下說明目前沒有可瀏覽的日期。
+系統 SHALL 讓指定伺服器的擁有者使用 /browse 瀏覽有 Entry 的日期。每頁 SHALL 顯示最多 10 個不同的日記歸屬日期，依日期由新到舊排列；每個日期 SHALL 顯示該日 Entry 數量，以及該日最新 Entry 的短片段。日期片段 SHALL 不超過 80 個 Unicode code point，不能改寫或取代保存的原文。結果 SHALL 提供較舊與較新的頁面導覽；翻頁不得重複或漏掉日期。若完全沒有 Entry，系統 SHALL 私下說明目前沒有可瀏覽的日期。
 
 #### Scenario: 顯示最近有日記的日期
-- **WHEN** 擁有者使用 /days，資料庫有多個不連續日期的日記
+- **WHEN** 擁有者使用 /browse，資料庫有多個不連續日期的日記
 - **THEN** 系統依日記歸屬日期由新到舊顯示最多 10 個不同日期、每日筆數及該日最新一筆的短片段
 
 #### Scenario: 瀏覽較舊日期
@@ -19,12 +19,12 @@
 - **THEN** 系統顯示下一批較舊日期，與前頁沒有重複或遺漏
 
 #### Scenario: 沒有任何日記
-- **WHEN** 擁有者使用 /days，但目前沒有任何 Entry
+- **WHEN** 擁有者使用 /browse，但目前沒有任何 Entry
 - **THEN** 系統私下說明沒有可瀏覽的日記，不顯示空白或虛構日期
 
 ### Requirement: 依日記日期瀏覽完整 Entry
 
-系統 SHALL 讓擁有者以有效的 YYYY-MM-DD 日期使用 /day 查閱該日 Entry。查詢 SHALL 依資料庫的日記歸屬日期篩選，不以建立時間的 UTC 日期取代歸屬日期。日期無效時 SHALL 私下提示正確格式；指定日期沒有 Entry 時 SHALL 私下說明查無日記。若同日有多筆 Entry，系統 SHALL 依建立時間由新到舊逐筆瀏覽，並提供較新與較舊 Entry 的導覽；新增 Entry 不得造成同一段瀏覽中漏看或重複既有 Entry。
+系統 SHALL 讓擁有者以有效的 YYYY-MM-DD 日期使用 /read 查閱該日 Entry。查詢 SHALL 依資料庫的日記歸屬日期篩選，不以建立時間的 UTC 日期取代歸屬日期。日期無效時 SHALL 私下提示正確格式；指定日期沒有 Entry 時 SHALL 私下說明查無日記。若同日有多筆 Entry，系統 SHALL 依建立時間由新到舊逐筆瀏覽，並提供較新與較舊 Entry 的導覽；新增 Entry 不得造成同一段瀏覽中漏看或重複既有 Entry。
 
 #### Scenario: 跨 UTC 日期查閱
 - **WHEN** 一筆 Entry 的 UTC 建立日期與日記歸屬日期不同，擁有者查詢其日記歸屬日期
@@ -56,10 +56,10 @@
 
 ### Requirement: 日期瀏覽僅供擁有者私下使用
 
-系統 SHALL 僅在設定的 Discord 伺服器註冊並接受 /days、/day，並核對簽章互動中的伺服器與擁有者 ID。日期列表、完整 Entry、錯誤提示與所有分頁結果 SHALL 僅操作者可見。每次按鈕或其他元件互動 SHALL 重新驗證操作者與伺服器；未通過授權時不得讀取或透露日記內容。日期瀏覽 SHALL 不修改日記、顯示狀態或頻道訊息。
+系統 SHALL 僅在設定的 Discord 伺服器註冊並接受 /browse、/read，並核對簽章互動中的伺服器與擁有者 ID。日期列表、完整 Entry、錯誤提示與所有分頁結果 SHALL 僅操作者可見。每次按鈕或其他元件互動 SHALL 重新驗證操作者與伺服器；未通過授權時不得讀取或透露日記內容。日期瀏覽 SHALL 不修改日記、顯示狀態或頻道訊息。
 
 #### Scenario: 擁有者使用日期指令
-- **WHEN** 指定伺服器的擁有者使用 /days 或 /day
+- **WHEN** 指定伺服器的擁有者使用 /browse 或 /read
 - **THEN** 系統核對兩個設定 ID，並只向本人顯示日期瀏覽結果
 
 #### Scenario: 非擁有者或錯誤伺服器

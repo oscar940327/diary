@@ -14,7 +14,9 @@ declare global {
   }
 }
 
-describe('/days date index', () => {
+type DiaryReply = { type: number; data: { flags: number; content: string; allowed_mentions: unknown; embeds: { description: string }[]; components: { components: { custom_id: string; options?: unknown }[] }[] } };
+
+describe('/browse date index', () => {
   let discord: Awaited<ReturnType<typeof createDiscordFixture>>;
 
   beforeAll(async () => {
@@ -32,7 +34,7 @@ describe('/days date index', () => {
       type: 2,
       guild_id: discord.bindings.DISCORD_GUILD_ID,
       member: { user: { id: discord.bindings.DISCORD_OWNER_ID } },
-      data: { id: '456789012345678902', name: 'days', type: 1 },
+      data: { id: '456789012345678902', name: 'browse', type: 1 },
     };
   }
 
@@ -52,6 +54,76 @@ describe('/days date index', () => {
       data: { component_type: 2, custom_id: customId },
     };
   }
+
+  async function read(date: string) {
+    const request = command();
+    const response = await send({
+      ...request,
+      data: { ...request.data, name: 'read', options: [{ name: 'date', type: 3, value: date }] },
+    });
+    return response.json() as Promise<DiaryReply>;
+  }
+
+  it('reads the assigned day privately and distinguishes invalid and empty dates', async () => {
+    await saveEntry(env.DB, { ...baseSubmission, createdAt: '2026-11-26T01:00:00.000Z' });
+    expect((await read('2026-02-29')).data.content).toContain('YYYY-MM-DD');
+    expect((await read('2026-11-26')).data.content).toContain('查無日記');
+    const body = await read(baseSubmission.entryDate);
+    expect(body.data.flags).toBe(64);
+    expect(JSON.stringify(body.data)).toContain(baseSubmission.originalContent);
+  });
+
+  it('keeps 4000 characters private with Taipei time and only saved links', async () => {
+    const originalContent = '中文\n🙂'.repeat(800);
+    await saveEntry(env.DB, { ...baseSubmission, originalContent });
+    const body = await read(baseSubmission.entryDate);
+    expect(body.data.content).toContain('2026-11-25');
+    expect(body.data.content).toContain('16:00:00');
+    expect(body.data.content).not.toContain('https://');
+    expect(body.data.embeds.map((e: { description: string }) => e.description).join('')).toBe(originalContent);
+    expect(body.data.allowed_mentions).toEqual({ parse: [] });
+    await env.DB.prepare(`INSERT INTO entry_messages
+      (entry_id, position, content, nonce, status, channel_id, message_id)
+      SELECT id, 1, 'old', 'nonce', 'sent', '123456789012345678', '345678901234567890' FROM entries`).run();
+    const saved = await read(baseSubmission.entryDate);
+    expect(saved.data.content).toContain('https://discord.com/channels/345678901234567890/123456789012345678/345678901234567890');
+    expect(saved.data.embeds).toEqual(body.data.embeds);
+  });
+
+  it('opens the newest entry from a select and navigates across an insertion', async () => {
+    async function insert(hour: string) {
+      await saveEntry(env.DB, { ...baseSubmission, submissionId: 'item-' + hour,
+        originalContent: 'entry-' + hour, createdAt: '2026-11-25T' + hour + ':00:00.000Z' });
+    }
+    await insert('08');
+    await insert('09');
+    const index = await (await send(command())).json() as DiaryReply;
+    const menu = index.data.components[0]!.components[0]!;
+    expect(menu.options).toEqual([{ label: baseSubmission.entryDate, value: baseSubmission.entryDate }]);
+    const select = { ...component(menu.custom_id), data: {
+      custom_id: menu.custom_id, component_type: 3, values: [baseSubmission.entryDate],
+    } };
+    const latest = await (await send(select)).json() as DiaryReply;
+    expect(latest.data.embeds[0]?.description).toBe('entry-09');
+    expect(latest.data.content).toContain('1/2');
+    await insert('10');
+    const older = component(latest.data.components[0]!.components[0]!.custom_id);
+    for (const action of [select, older]) {
+      for (const denied of [{ ...action, guild_id: '890123456789012345' },
+        { ...action, member: { user: { id: '789012345678901234' } } }]) {
+        const prepare = vi.fn();
+        expect(await (await send(denied, { prepare } as unknown as D1Database)).json())
+          .toEqual({ type: 4, data: { content: '無法使用此指令', flags: 64 } });
+        expect(prepare).not.toHaveBeenCalled();
+      }
+    }
+    const oldest = await (await send(older)).json() as DiaryReply;
+    expect(oldest.type).toBe(7);
+    expect(oldest.data.content).toContain('3/3');
+    expect(oldest.data.embeds[0]?.description).toBe('entry-08');
+    const newer = component(oldest.data.components[0]!.components[0]!.custom_id);
+    expect((await (await send(newer)).json() as DiaryReply).data.embeds[0]?.description).toBe('entry-09');
+  });
 
   const baseSubmission: EntrySubmission = {
     applicationId: '123456789012345678',
@@ -87,7 +159,7 @@ describe('/days date index', () => {
     for (const entryDate of dates) {
       await saveEntry(env.DB, {
         ...baseSubmission,
-        submissionId: `days-${entryDate}-early`,
+        submissionId: `browse-${entryDate}-early`,
         entryDate,
         requestedDate: entryDate,
         createdAt: `${entryDate}T08:00:00.000Z`,
@@ -97,13 +169,13 @@ describe('/days date index', () => {
     const latestContent = `${'日'.repeat(79)}🫠不得顯示的後續`;
     await saveEntry(env.DB, {
       ...baseSubmission,
-      submissionId: 'days-2026-11-25-late',
+      submissionId: 'browse-2026-11-25-late',
       createdAt: '2026-11-25T09:00:00.000Z',
       originalContent: latestContent,
     });
 
     const response = await send(command());
-    const body = await response.json();
+    const body = await response.json() as DiaryReply;
     const content = body.data.content as string;
     const displayedDates = [...content.matchAll(/(2026-11-\d{2})（\d+ 筆）/g)].map(match => match[1]!);
 
@@ -144,18 +216,18 @@ describe('/days date index', () => {
     }
 
     const firstResponse = await send(command());
-    const firstBody = await firstResponse.json();
+    const firstBody = await firstResponse.json() as DiaryReply;
     const firstDates = [...(firstBody.data.content as string).matchAll(/(2026-11-\d{2})（\d+ 筆）/g)]
       .map(match => match[1]!);
-    expect(firstBody.data.components).toEqual([
+    expect(firstBody.data.components.slice(1)).toEqual([
       {
         type: 1,
-        components: [{ type: 2, style: 1, label: '較舊日期', custom_id: 'days:older:2026-11-16' }],
+        components: [{ type: 2, style: 1, label: '較舊日期', custom_id: 'browse:older:2026-11-16' }],
       },
     ]);
 
-    const secondResponse = await send(component('days:older:2026-11-16'));
-    const secondBody = await secondResponse.json();
+    const secondResponse = await send(component('browse:older:2026-11-16'));
+    const secondBody = await secondResponse.json() as DiaryReply;
     const secondDates = [...(secondBody.data.content as string).matchAll(/(2026-11-\d{2})（\d+ 筆）/g)]
       .map(match => match[1]!);
     expect(secondBody.type).toBe(7);
@@ -163,32 +235,32 @@ describe('/days date index', () => {
       '2026-11-15', '2026-11-14', '2026-11-13', '2026-11-12', '2026-11-11',
       '2026-11-10', '2026-11-09', '2026-11-08', '2026-11-07', '2026-11-06',
     ]);
-    expect(secondBody.data.components).toEqual([
+    expect(secondBody.data.components.slice(1)).toEqual([
       {
         type: 1,
         components: [
-          { type: 2, style: 1, label: '較新日期', custom_id: 'days:newer:2026-11-15' },
-          { type: 2, style: 1, label: '較舊日期', custom_id: 'days:older:2026-11-06' },
+          { type: 2, style: 1, label: '較新日期', custom_id: 'browse:newer:2026-11-15' },
+          { type: 2, style: 1, label: '較舊日期', custom_id: 'browse:older:2026-11-06' },
         ],
       },
     ]);
 
-    const thirdResponse = await send(component('days:older:2026-11-06'));
-    const thirdBody = await thirdResponse.json();
+    const thirdResponse = await send(component('browse:older:2026-11-06'));
+    const thirdBody = await thirdResponse.json() as DiaryReply;
     const thirdDates = [...(thirdBody.data.content as string).matchAll(/(2026-11-\d{2})（\d+ 筆）/g)]
       .map(match => match[1]!);
     expect(thirdDates).toEqual([
       '2026-11-05', '2026-11-04', '2026-11-03', '2026-11-02', '2026-11-01',
     ]);
-    expect(thirdBody.data.components).toEqual([
+    expect(thirdBody.data.components.slice(1)).toEqual([
       {
         type: 1,
-        components: [{ type: 2, style: 1, label: '較新日期', custom_id: 'days:newer:2026-11-05' }],
+        components: [{ type: 2, style: 1, label: '較新日期', custom_id: 'browse:newer:2026-11-05' }],
       },
     ]);
 
-    const backResponse = await send(component('days:newer:2026-11-05'));
-    const backBody = await backResponse.json();
+    const backResponse = await send(component('browse:newer:2026-11-05'));
+    const backBody = await backResponse.json() as DiaryReply;
     const backDates = [...(backBody.data.content as string).matchAll(/(2026-11-\d{2})（\d+ 筆）/g)]
       .map(match => match[1]!);
 
@@ -211,7 +283,7 @@ describe('/days date index', () => {
         throw new Error('D1 must not be queried for an unauthorized component');
       });
       const db = { prepare } as unknown as D1Database;
-      const response = await send(component('days:older:2026-11-16', memberId, guildId), db);
+      const response = await send(component('browse:older:2026-11-16', memberId, guildId), db);
 
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({
