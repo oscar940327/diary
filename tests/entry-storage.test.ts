@@ -1,7 +1,7 @@
 import { applyD1Migrations, reset, type D1Migration } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { beforeEach, expect, it } from 'vitest';
-import { findEntryBySubmission, saveEntry, type EntrySubmission } from '../src/entry-storage';
+import { findEntryBySubmission, saveEntry, type EntrySubmission, listEntriesByDate } from '../src/entry-storage';
 
 declare global {
   namespace Cloudflare {
@@ -97,6 +97,86 @@ it('preserves identical content as separate entries when the submission IDs diff
   expect(firstEntry?.id).not.toBe(secondEntry?.id);
 });
 
+it('same entry but submit at defferent date', async () => {
+  const second = { ...submission, submissionId: '555555555555555555', requestedDate: '2026-11-24', entryDate: '2026-11-24' };
+
+  await expect(saveEntry(env.DB, submission)).resolves.toHaveProperty('status', 'saved');
+  await expect(saveEntry(env.DB, second)).resolves.toHaveProperty('status', 'saved');
+
+  const firstEntry = await findEntryBySubmission(env.DB, submission);
+  const secondEntry = await findEntryBySubmission(env.DB, second);
+
+  expect(firstEntry?.id).not.toBe(secondEntry?.id);
+
+  const result = await listEntriesByDate(env.DB, {
+    applicationId: submission.applicationId,
+    ownerId: submission.ownerId,
+    guildId: submission.guildId,
+  }, '2026-11-23');
+
+  expect(result.map(entry => entry.entryDate)).toEqual(['2026-11-23']);
+});
+
+it('diaries established at the same day, from new to old', async () => {
+  const older = {
+    ...submission,
+    submissionId: '555555555555555555',
+    createdAt: '2026-11-25T08:30:00.000Z',
+  };
+
+  await expect(saveEntry(env.DB, older)).resolves.toHaveProperty('status', 'saved');
+  await expect(saveEntry(env.DB, submission)).resolves.toHaveProperty('status', 'saved');
+
+  const result = await listEntriesByDate(env.DB, {
+    applicationId: submission.applicationId,
+    ownerId: submission.ownerId,
+    guildId: submission.guildId,
+  }, '2026-11-23');
+
+  expect(result.map(entry => entry.submissionId)).toEqual([
+    submission.submissionId,
+    older.submissionId,
+  ])
+});
+
+it('two diaries established at the same time but different submissionId', async () => {
+  const second = {
+    ...submission,
+    submissionId: '555555555555555555',
+  };
+
+  await expect(saveEntry(env.DB, second)).resolves.toHaveProperty('status', 'saved');
+  await expect(saveEntry(env.DB, submission)).resolves.toHaveProperty('status', 'saved');
+
+  const result = await listEntriesByDate(env.DB, {
+    applicationId: submission.applicationId,
+    ownerId: submission.ownerId,
+    guildId: submission.guildId,
+  }, '2026-11-23');
+
+  const savedSubmission = await findEntryBySubmission(env.DB, submission);
+  const savedSecond = await findEntryBySubmission(env.DB, second);
+
+  if(savedSubmission === null || savedSecond === null){
+    throw new Error('Expected both entries to exists');
+  }
+
+  const actualIds = result.map(entry => entry.id);
+  const expectedIds = [savedSubmission.id, savedSecond.id].sort();
+
+  expect(actualIds).toEqual(expectedIds);
+});
+
+it('will it return empty list when no entries match the requested date', async () =>{
+  const result = await listEntriesByDate(env.DB, {
+    applicationId: submission.applicationId,
+    ownerId: submission.ownerId,
+    guildId: submission.guildId,
+  }, '2026-11-23')
+
+  expect(result).toEqual([]);
+});
+
 it.each([
   { applicationId: '666666666666666666' },
   { guildId: '777777777777777777' },
@@ -105,4 +185,19 @@ it.each([
   await saveEntry(env.DB, submission);
 
   expect(await findEntryBySubmission(env.DB, { ...submission, ...otherScope })).toBeNull();
+});
+
+it.each([
+  { applicationId: '666666666666666666' },
+  { guildId: '777777777777777777' },
+  { ownerId: '888888888888888888' },
+])('dose not return entries outside the requested scope', async (otherScope) => {
+  await saveEntry(env.DB, submission);
+
+  const result = await listEntriesByDate(env.DB, {
+    ...submission,
+    ...otherScope,
+  }, '2026-11-23');
+
+  expect(result).toEqual([]);
 });

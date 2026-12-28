@@ -127,3 +127,15 @@ export async function findEntryById(db: D1Database, scope: EntryScope, id: strin
     WHERE id = ? AND application_id = ? AND guild_id = ? AND owner_id = ?
   `).bind(id, scope.applicationId, scope.guildId, scope.ownerId).first<Entry>();
 }
+
+
+export async function listEntriesByDate(db: D1Database, scope: EntryScope, entryDate: string): Promise<Entry[]> {
+
+  const { results } = await db.prepare(`
+    SELECT ${entryColumns} FROM entries
+    WHERE application_id = ? AND owner_id = ? AND guild_id = ? AND entry_date = ?
+    ORDER BY createdAt DESC, id ASC
+  `).bind(scope.applicationId, scope.ownerId, scope.guildId, entryDate).all<Entry>();
+
+  return results
+}
