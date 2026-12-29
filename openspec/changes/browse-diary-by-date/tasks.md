@@ -32,8 +32,20 @@
 
 ## 5. 獨立 Change Review
 
-- [ ] 5.1 在新 session 使用 code-review，固定 main 基準與實作 HEAD；審查授權、私人回覆、D1 查詢界線、分頁、長文與失效連結，並記錄 findings
-- [ ] 5.2 以針對性測試修正所有 Must Fix findings，完成要求的 follow-up review；確認驗收前沒有未解的 Must Fix
+- [x] 5.1 在新 session 使用 code-review，固定 main 基準與實作 HEAD；審查授權、私人回覆、D1 查詢界線、分頁、長文與失效連結，並記錄 findings
+
+### 2026-12-30 Change Review
+
+- 固定 main 9024a5ddda72438d50ddb13ce780240ec06bb498 與實作 HEAD 8ad3ccaf595f776d9aed71d4e63d711e11a692db，比較三點差異。依 diary-date-browsing 全部需求核對授權、私人回覆、D1 範圍、雙向分頁、原文與失效連結。依使用者同意，4.3 留待測試部署後驗收。
+- Spec（Should Fix）：src/entry-storage.ts:215–247 在日期超過十天時取回最多 11 篇全文才截短，違反設計第 1、2 節的讀取範圍。4,000 字原文的私人 embed 已有本機測試，實機呈現待 4.3。
+- Standards（Optional）：src/entry-storage.ts:132 的整日查詢只有測試使用，排序需另行維護。src/discord.ts:274、281、286 重複選擇提示回覆方式，調整時可能漏改。兩項均延後，保留既有查詢測試與提示行為。
+
+- [x] 5.2 以針對性測試修正所有 Must Fix findings，完成要求的 follow-up review；確認驗收前沒有未解的 Must Fix
+
+### 2026-12-30 Follow-up Review
+
+- 以同一 main 為基準，複查 8ad3cca 加上 src/entry-storage.ts 未暫存差異（8ddd233 → 5f0fc01）。listEntryDateSummaries 先統計最多 11 天，再由 D1 回傳最多 10 天、每篇最多 80 個 Unicode code point 的預覽。核對日期與原文子查詢的環境、擁有者及伺服器條件，以及雙向游標與排序。Should Fix 已解決，無未解 Must Fix。
+- tests/entry-storage.test.ts:233、296 與 tests/days.test.ts:193 覆蓋預覽邊界及分頁。初跑 Wrangler 預設目錄權限造成 6 項失敗，將 XDG_CONFIG_HOME 指向暫存目錄後 npm test 全部 328 項通過。型別檢查、OpenSpec 嚴格驗證與 git diff --check 通過。實機驗收仍待 4.3。
 
 ## 6. 環境驗收與上線
 

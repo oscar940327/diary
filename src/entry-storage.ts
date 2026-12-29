@@ -189,12 +189,6 @@ export type EntryDatePage = {
   hasNewer: boolean;
 };
 
-type EntryDateSummaryRow = {
-  entryDate: string;
-  entryCount: number;
-  latestContent: string;
-};
-
 const entryDatePageSize = 10;
 
 export async function listEntryDateSummaries(
@@ -209,43 +203,41 @@ export async function listEntryDateSummaries(
       : 'AND entry_date > ?';
   const order = cursor?.direction === 'newer' ? 'ASC' : 'DESC';
   const statement = db.prepare(`
-    SELECT
-      entry_date AS entryDate,
-      COUNT(*) AS entryCount,
+    WITH dates AS (
+      SELECT entry_date, COUNT(*) AS entryCount
+      FROM entries
+      WHERE application_id = ? AND owner_id = ? AND guild_id = ?
+        ${cursorFilter}
+      GROUP BY entry_date
+      ORDER BY entry_date ${order}
+      LIMIT ?
+    )
+    SELECT entry_date AS entryDate, entryCount, COUNT(*) OVER () AS pageCount,
       (
-        SELECT latest.original_content
+        SELECT substr(latest.original_content, 1, 80)
         FROM entries AS latest
-        WHERE latest.application_id = entries.application_id
-          AND latest.owner_id = entries.owner_id
-          AND latest.guild_id = entries.guild_id
-          AND latest.entry_date = entries.entry_date
+        WHERE latest.application_id = ? AND latest.owner_id = ? AND latest.guild_id = ?
+          AND latest.entry_date = dates.entry_date
         ORDER BY latest.created_at DESC, latest.id ASC
         LIMIT 1
-      ) AS latestContent
-    FROM entries
-    WHERE application_id = ? AND owner_id = ? AND guild_id = ?
-      ${cursorFilter}
-    GROUP BY entry_date
+      ) AS snippet
+    FROM dates
     ORDER BY entry_date ${order}
     LIMIT ?
   `);
-  const { results } = await (cursor === undefined
-    ? statement.bind(scope.applicationId, scope.ownerId, scope.guildId, entryDatePageSize + 1)
-    : statement.bind(scope.applicationId, scope.ownerId, scope.guildId, cursor.entryDate, entryDatePageSize + 1)
-  ).all<EntryDateSummaryRow>();
+  const ids = [scope.applicationId, scope.ownerId, scope.guildId];
+  const { results } = await statement.bind(
+    ...ids, ...(cursor ? [cursor.entryDate] : []), entryDatePageSize + 1, ...ids, entryDatePageSize,
+  ).all<EntryDateSummary & { pageCount: number }>();
 
-  const hasAnotherPage = results.length > entryDatePageSize;
-  const pageRows = results.slice(0, entryDatePageSize);
+  const hasAnotherPage = (results[0]?.pageCount ?? 0) > entryDatePageSize;
+  const pageRows = results;
   if (cursor?.direction === 'newer') {
     pageRows.reverse();
   }
 
   return {
-    dates: pageRows.map(row => ({
-      entryDate: row.entryDate,
-      entryCount: row.entryCount,
-      snippet: Array.from(row.latestContent).slice(0, 80).join(''),
-    })),
+    dates: pageRows.map(({ entryDate, entryCount, snippet }) => ({ entryDate, entryCount, snippet })),
     hasOlder: cursor?.direction === 'newer' || hasAnotherPage,
     hasNewer: cursor?.direction === 'older' || (cursor?.direction === 'newer' && hasAnotherPage),
   };
