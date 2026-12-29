@@ -191,8 +191,16 @@ describe('Discord single-command registration tool', () => {
     expect(new Headers(init?.headers).get('User-Agent')).toMatch(/^DiscordBot \(https:\/\/github\.com\/oscar940327\/diary, 2\.0\.0\)$/);
   });
 
-  it('registers /read with a required date string', async () => {
-    await runRegistration(['--env', 'test', '--command', 'read'], env);
+  it.each([
+    ['test', '111111111111111111', '333333333333333333', 'fake-test-token'],
+    ['production', '222222222222222222', '444444444444444444', 'fake-production-token'],
+  ])('registers /read with a required date string only in the selected %s guild', async (environment, app, guild, token) => {
+    const result = await runRegistration(['--env', environment, '--command', 'read'], env);
+    expect(http).toHaveBeenCalledExactlyOnceWith(
+      `https://discord.com/api/v10/applications/${app}/guilds/${guild}/commands`,
+      expect.objectContaining({ headers: expect.objectContaining({ Authorization: `Bot ${token}` }) }),
+    );
+    expect(JSON.stringify(result)).not.toContain(token);
     expect(JSON.parse(String(http.mock.calls[0]![1]?.body))).toMatchObject({
       name: 'read', type: 1, options: [{ type: 3, name: 'date', required: true }],
     });

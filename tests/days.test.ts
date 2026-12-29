@@ -64,6 +64,44 @@ describe('/browse date index', () => {
     return response.json() as Promise<DiaryReply>;
   }
 
+  it('keeps a leap-day entry separate from its Taipei recording year and other applications', async () => {
+    const entryDate = '2024-02-29';
+    const createdAt = '2026-12-31T16:00:00.000Z';
+    await saveEntry(env.DB, { ...baseSubmission, entryDate, requestedDate: entryDate, createdAt });
+    await saveEntry(env.DB, {
+      ...baseSubmission, entryDate, requestedDate: entryDate, createdAt,
+      applicationId: '876543210987654321', submissionId: '765432109876543210', originalContent: '其他環境',
+    });
+    const index = await (await send(command())).json() as DiaryReply;
+    expect(index.data.content).toContain('2024-02-29（1 筆）');
+    expect(index.data.content).not.toContain('其他環境');
+    const reply = await read(entryDate);
+    expect(reply.data.content).toContain('日記日期 2024-02-29（1/1）');
+    expect(reply.data.content).toContain('2027-01-01 00:00:00');
+    expect(reply.data.embeds[0]?.description).toBe(baseSubmission.originalContent);
+    expect((await read('2027-01-01')).data.content).toContain('查無日記');
+  });
+
+  it('suppresses mentions in previews, full text and page updates', async () => {
+    const originalContent = '@everyone <@234567890123456789> <@&345678901234567890>';
+    for (const hour of ['08', '09']) {
+      await saveEntry(env.DB, { ...baseSubmission, originalContent, submissionId: 'mention-' + hour,
+        createdAt: '2026-11-25T' + hour + ':00:00.000Z' });
+    }
+    const index = await (await send(command())).json() as DiaryReply;
+    expect(index.data.content).toContain(originalContent);
+    expect(index.data.allowed_mentions).toEqual({ parse: [] });
+    const first = await read(baseSubmission.entryDate);
+    const older = component(first.data.components[0]!.components[0]!.custom_id);
+    const second = await (await send(older)).json() as DiaryReply;
+    expect(first.data.flags).toBe(64);
+    expect(second.type).toBe(7);
+    for (const reply of [first, second]) {
+      expect(reply.data.allowed_mentions).toEqual({ parse: [] });
+      expect(reply.data.embeds[0]?.description).toBe(originalContent);
+    }
+  });
+
   it('reads the assigned day privately and distinguishes invalid and empty dates', async () => {
     await saveEntry(env.DB, { ...baseSubmission, createdAt: '2026-11-26T01:00:00.000Z' });
     expect((await read('2026-02-29')).data.content).toContain('YYYY-MM-DD');
@@ -74,7 +112,7 @@ describe('/browse date index', () => {
   });
 
   it('keeps 4000 characters private with Taipei time and only saved links', async () => {
-    const originalContent = '中文\n🙂'.repeat(800);
+    const originalContent = '文'.repeat(1999) + '🙂' + '\n中文'.repeat(666) + '尾';
     await saveEntry(env.DB, { ...baseSubmission, originalContent });
     const body = await read(baseSubmission.entryDate);
     expect(body.data.content).toContain('2026-11-25');
@@ -85,7 +123,9 @@ describe('/browse date index', () => {
     await env.DB.prepare(`INSERT INTO entry_messages
       (entry_id, position, content, nonce, status, channel_id, message_id)
       SELECT id, 1, 'old', 'nonce', 'sent', '123456789012345678', '345678901234567890' FROM entries`).run();
-    const saved = await read(baseSubmission.entryDate);
+    // 本機 D1 的識別沒有對應的遠端訊息，閱讀仍應只依賴資料庫。
+    const network = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('deleted message'));
+    const saved = await read(baseSubmission.entryDate).finally(() => network.mockRestore());
     expect(saved.data.content).toContain('https://discord.com/channels/345678901234567890/123456789012345678/345678901234567890');
     expect(saved.data.embeds).toEqual(body.data.embeds);
   });
