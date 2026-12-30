@@ -157,7 +157,7 @@ export async function readEntryPage(db: D1Database, scope: EntryScope, date: str
   const query = db.prepare(`
     WITH ranked AS (
       SELECT id, created_at AS createdAt,
-        ROW_NUMBER() OVER (ORDER BY created_at DESC, id ASC) AS rank,
+        ROW_NUMBER() OVER (ORDER BY created_at ASC, id ASC) AS rank,
         COUNT(*) OVER () AS total
       FROM entries
       WHERE application_id = ? AND owner_id = ? AND guild_id = ? AND entry_date = ?
@@ -166,7 +166,7 @@ export async function readEntryPage(db: D1Database, scope: EntryScope, date: str
     FROM ranked JOIN entries ON entries.id = ranked.id WHERE rank = ${target}
   `);
   const args = [scope.applicationId, scope.ownerId, scope.guildId, date];
-  if (cursor) args.push(cursor.id, cursor.direction === 'older' ? '1' : '-1');
+  if (cursor) args.push(cursor.id, cursor.direction === 'newer' ? '1' : '-1');
   return query.bind(...args).first<Pick<Entry, 'id' | 'originalContent' | 'createdAt'> & {
     rank: number; total: number;
   }>();

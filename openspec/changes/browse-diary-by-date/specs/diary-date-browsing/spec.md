@@ -24,7 +24,7 @@
 
 ### Requirement: 依日記日期瀏覽完整 Entry
 
-系統 SHALL 讓擁有者以有效的 YYYY-MM-DD 日期使用 /read 查閱該日 Entry。查詢 SHALL 依資料庫的日記歸屬日期篩選，不以建立時間的 UTC 日期取代歸屬日期。日期無效時 SHALL 私下提示正確格式；指定日期沒有 Entry 時 SHALL 私下說明查無日記。若同日有多筆 Entry，系統 SHALL 依建立時間由新到舊逐筆瀏覽，並提供較新與較舊 Entry 的導覽；新增 Entry 不得造成同一段瀏覽中漏看或重複既有 Entry。
+系統 SHALL 讓擁有者以有效的 YYYY-MM-DD 日期使用 /read 查閱該日 Entry。查詢 SHALL 依資料庫的日記歸屬日期篩選，不以建立時間的 UTC 日期取代歸屬日期。日期無效時 SHALL 私下提示正確格式；指定日期沒有 Entry 時 SHALL 私下說明查無日記。若同日有多筆 Entry，系統 SHALL 依建立時間由舊到新逐筆瀏覽，並提供較新與較舊 Entry 的導覽；新增 Entry 不得造成同一段瀏覽中漏看或重複既有 Entry。
 
 #### Scenario: 跨 UTC 日期查閱
 - **WHEN** 一筆 Entry 的 UTC 建立日期與日記歸屬日期不同，擁有者查詢其日記歸屬日期
@@ -32,7 +32,7 @@
 
 #### Scenario: 同日有多筆日記
 - **WHEN** 擁有者查詢含有多筆 Entry 的日期
-- **THEN** 系統一次顯示一筆完整 Entry，標示目前位置與總筆數，並可依建立時間由新到舊前後瀏覽
+- **THEN** 系統一次顯示一筆完整 Entry，標示目前位置與總筆數，並可依建立時間由舊到新前後瀏覽
 
 #### Scenario: 無效日期或沒有結果
 - **WHEN** 擁有者輸入格式錯誤或不存在的曆日，或查詢有效日期但該日沒有 Entry

@@ -92,8 +92,8 @@ describe('/browse date index', () => {
     expect(index.data.content).toContain(originalContent);
     expect(index.data.allowed_mentions).toEqual({ parse: [] });
     const first = await read(baseSubmission.entryDate);
-    const older = component(first.data.components[0]!.components[0]!.custom_id);
-    const second = await (await send(older)).json() as DiaryReply;
+    const newer = component(first.data.components[0]!.components[0]!.custom_id);
+    const second = await (await send(newer)).json() as DiaryReply;
     expect(first.data.flags).toBe(64);
     expect(second.type).toBe(7);
     for (const reply of [first, second]) {
@@ -130,7 +130,7 @@ describe('/browse date index', () => {
     expect(saved.data.embeds).toEqual(body.data.embeds);
   });
 
-  it('opens the newest entry from a select and navigates across an insertion', async () => {
+  it('opens the oldest entry from a select and navigates across an insertion', async () => {
     async function insert(hour: string) {
       await saveEntry(env.DB, { ...baseSubmission, submissionId: 'item-' + hour,
         originalContent: 'entry-' + hour, createdAt: '2026-11-25T' + hour + ':00:00.000Z' });
@@ -143,12 +143,13 @@ describe('/browse date index', () => {
     const select = { ...component(menu.custom_id), data: {
       custom_id: menu.custom_id, component_type: 3, values: [baseSubmission.entryDate],
     } };
-    const latest = await (await send(select)).json() as DiaryReply;
-    expect(latest.data.embeds[0]?.description).toBe('entry-09');
-    expect(latest.data.content).toContain('1/2');
+    const first = await (await send(select)).json() as DiaryReply;
+    expect(first.data.embeds[0]?.description).toBe('entry-08');
+    expect(first.data.content).toContain('1/2');
+    expect((await read(baseSubmission.entryDate)).data.embeds[0]?.description).toBe('entry-08');
     await insert('10');
-    const older = component(latest.data.components[0]!.components[0]!.custom_id);
-    for (const action of [select, older]) {
+    const next = component(first.data.components[0]!.components[0]!.custom_id);
+    for (const action of [select, next]) {
       for (const denied of [{ ...action, guild_id: '890123456789012345' },
         { ...action, member: { user: { id: '789012345678901234' } } }]) {
         const prepare = vi.fn();
@@ -157,12 +158,15 @@ describe('/browse date index', () => {
         expect(prepare).not.toHaveBeenCalled();
       }
     }
-    const oldest = await (await send(older)).json() as DiaryReply;
-    expect(oldest.type).toBe(7);
-    expect(oldest.data.content).toContain('3/3');
-    expect(oldest.data.embeds[0]?.description).toBe('entry-08');
-    const newer = component(oldest.data.components[0]!.components[0]!.custom_id);
-    expect((await (await send(newer)).json() as DiaryReply).data.embeds[0]?.description).toBe('entry-09');
+    const second = await (await send(next)).json() as DiaryReply;
+    expect(second.type).toBe(7);
+    expect(second.data.content).toContain('2/3');
+    expect(second.data.embeds[0]?.description).toBe('entry-09');
+    const controls = second.data.components[0]!.components;
+    const forward = component(controls.find(button => button.custom_id.startsWith('read:newer:'))!.custom_id);
+    expect((await (await send(forward)).json() as DiaryReply).data.embeds[0]?.description).toBe('entry-10');
+    const back = component(controls.find(button => button.custom_id.startsWith('read:older:'))!.custom_id);
+    expect((await (await send(back)).json() as DiaryReply).data.embeds[0]?.description).toBe('entry-08');
   });
 
   const baseSubmission: EntrySubmission = {

@@ -303,10 +303,10 @@ async function readDiary(bindings: VerifiedBindings, date: unknown, cursor?: Ent
       ...links.map((url, index) => '[頻道訊息 ' + (index + 1) + '](' + url + ')'),
     ].join('\n');
     const buttons: MessageComponentButton[] = [];
-    if (entry.rank > 1) {
+    if (entry.rank < entry.total) {
       buttons.push({ type: 2, style: 1, label: '較新一篇', custom_id: `read:newer:${date}:${entry.id}` });
     }
-    if (entry.rank < entry.total) {
+    if (entry.rank > 1) {
       buttons.push({ type: 2, style: 1, label: '較舊一篇', custom_id: `read:older:${date}:${entry.id}` });
     }
     const rows: MessageComponentRow[] = buttons.length ? [{ type: 1, components: buttons }] : [];
