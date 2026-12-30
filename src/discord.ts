@@ -4,9 +4,11 @@ import {
   InteractionType,
   verifyKey,
 } from 'discord-interactions';
+import { listEntryDateSummaries, type EntryDateCursor, type EntryDatePage } from './entry-storage';
 import type { DiaryChannel } from './entry-display';
 import { captureRecord, retryRecord, type RetryTarget } from './record-capture';
-import { maxRecordLength, validateRecordInput } from './record-input';
+import { isCalendarDate, maxRecordLength, validateRecordInput } from './record-input';
+import { entryLinks, readEntryPage, type EntryCursor } from './entry-storage';
 import { designatedDiaryReaderId } from './diary-reader';
 
 // 驗證請求與限制使用者所需的設定；ID 使用字串以保留精度。
@@ -31,7 +33,17 @@ type DiscordResponse =
   | ReturnType<typeof recordForm>
   | {
     type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE;
-    data: { content: string; flags: InteractionResponseFlags.EPHEMERAL };
+    data: {
+      content: string;
+      flags: InteractionResponseFlags.EPHEMERAL;
+      embeds?: { description: string }[];
+      allowed_mentions?: { parse: [] };
+      components?: MessageComponentRow[];
+    };
+  }
+  | {
+    type: InteractionResponseType.UPDATE_MESSAGE;
+    data: { content: string; embeds?: { description: string }[]; allowed_mentions: { parse: [] }; components: MessageComponentRow[] };
   };
 
 // 成功交回 Discord 回覆內容，失敗交回 HTTP 狀態與通用訊息。
@@ -40,7 +52,10 @@ type InteractionResult =
   | { status: 202; capture: () => Promise<void> }
   | { status: 400 | 401 | 503; message: string };
 
-type CommandData = { name: string; type: number };
+type CommandData = { name: string; type: number; options?: unknown };
+type MessageComponentButton = { type: 2; style: 1; label: string; custom_id: string };
+type DateSelect = { type: 3; custom_id: string; placeholder: string; options: { label: string; value: string }[] };
+type MessageComponentRow = { type: 1; components: MessageComponentButton[] | [DateSelect] };
 
 const invalidInteraction = { status: 400, message: 'Invalid interaction' } as const;
 const recordModalPrefix = 'record:';
@@ -152,10 +167,26 @@ function isOwner(interaction: Record<string, unknown>, settings: DiscordSettings
 }
 
 // 統一加上 EPHEMERAL，讓文字回覆只對操作者可見。
-function privateMessage(content: string): DiscordResponse {
+function privateMessage(
+  content: string,
+  suppressMentions = false,
+  components?: MessageComponentRow[],
+): DiscordResponse {
   return {
     type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
-    data: { content, flags: InteractionResponseFlags.EPHEMERAL },
+    data: {
+      content,
+      flags: InteractionResponseFlags.EPHEMERAL,
+      ...(suppressMentions ? { allowed_mentions: { parse: [] as [] } } : {}),
+      ...(components === undefined ? {} : { components }),
+    },
+  };
+}
+
+function updatePrivateMessage(content: string, components: MessageComponentRow[] = []): DiscordResponse {
+  return {
+    type: InteractionResponseType.UPDATE_MESSAGE,
+    data: { content, components, allowed_mentions: { parse: [] } },
   };
 }
 
@@ -183,6 +214,133 @@ function scope(bindings: VerifiedBindings) {
   };
 }
 
+function dayIndexContent(page: EntryDatePage): string {
+  return [
+    '最近的日記日期',
+    ...page.dates.flatMap(({ entryDate, entryCount, snippet }) => [
+      `${entryDate}（${entryCount} 筆）`,
+      snippet,
+    ]),
+  ].join('\n');
+}
+
+function dayIndexComponents(page: EntryDatePage): MessageComponentRow[] {
+  const first = page.dates[0];
+  const last = page.dates.at(-1);
+  const buttons: MessageComponentButton[] = [];
+  if (page.hasNewer && first) {
+    buttons.push({
+      type: 2,
+      style: 1,
+      label: '較新日期',
+      custom_id: `browse:newer:${first.entryDate}`,
+    });
+  }
+  if (page.hasOlder && last) {
+    buttons.push({
+      type: 2,
+      style: 1,
+      label: '較舊日期',
+      custom_id: `browse:older:${last.entryDate}`,
+    });
+  }
+  const rows: MessageComponentRow[] = [];
+  if (first) {
+    rows.push({ type: 1, components: [{
+      type: 3, custom_id: 'browse:open', placeholder: '選擇要開啟的日期',
+      options: page.dates.map(({ entryDate }) => ({ label: entryDate, value: entryDate })),
+    }] });
+  }
+  if (buttons.length) rows.push({ type: 1, components: buttons });
+  return rows;
+}
+
+function dayIndexResponse(page: EntryDatePage, update = false): DiscordResponse {
+  const content = dayIndexContent(page);
+  const components = dayIndexComponents(page);
+  return update
+    ? updatePrivateMessage(content, components)
+    : privateMessage(content, true, components);
+}
+
+async function listDays(
+  bindings: VerifiedBindings,
+  cursor?: EntryDateCursor,
+  update = false,
+): Promise<DiscordResponse> {
+  const db = bindings.DB;
+  if (db === undefined) {
+    const message = '日記日期瀏覽尚未設定資料庫，請確認目前環境後再試。';
+    return update ? updatePrivateMessage(message) : privateMessage(message, true);
+  }
+
+  try {
+    const page = await listEntryDateSummaries(db, scope(bindings), cursor);
+    if (page.dates.length === 0) {
+      const message = '目前沒有可瀏覽的日期。';
+      return update ? updatePrivateMessage(message) : privateMessage(message, true);
+    }
+    return dayIndexResponse(page, update);
+  } catch {
+    const message = '目前無法讀取日記日期，請稍後再試。';
+    return update ? updatePrivateMessage(message) : privateMessage(message, true);
+  }
+}
+
+async function readDiary(bindings: VerifiedBindings, date: unknown, cursor?: EntryCursor): Promise<DiscordResponse> {
+  if (typeof date !== 'string' || !isCalendarDate(date)) {
+    return privateMessage('請輸入有效日期 YYYY-MM-DD。', true);
+  }
+  if (!bindings.DB) return privateMessage('日記資料庫尚未設定。', true);
+  try {
+    const entry = await readEntryPage(bindings.DB, scope(bindings), date, cursor);
+    if (!entry) return privateMessage('這一天查無日記。', true);
+    const links = await entryLinks(bindings.DB, entry.id, bindings.DISCORD_GUILD_ID);
+    const time = new Intl.DateTimeFormat('sv-SE', {
+      dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Taipei',
+    }).format(new Date(entry.createdAt));
+    const content = ['日記日期 ' + date + '（' + entry.rank + '/' + entry.total + '）', '台北記錄時間 ' + time,
+      ...links.map((url, index) => '[頻道訊息 ' + (index + 1) + '](' + url + ')'),
+    ].join('\n');
+    const buttons: MessageComponentButton[] = [];
+    if (entry.rank < entry.total) {
+      buttons.push({ type: 2, style: 1, label: '較新一篇', custom_id: `read:newer:${date}:${entry.id}` });
+    }
+    if (entry.rank > 1) {
+      buttons.push({ type: 2, style: 1, label: '較舊一篇', custom_id: `read:older:${date}:${entry.id}` });
+    }
+    const rows: MessageComponentRow[] = buttons.length ? [{ type: 1, components: buttons }] : [];
+    const response = cursor ? updatePrivateMessage(content, rows) : privateMessage(content, true, rows);
+    if (response.type === InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE ||
+        response.type === InteractionResponseType.UPDATE_MESSAGE) {
+      response.data.embeds = [{ description: entry.originalContent }];
+    }
+    return response;
+  } catch {
+    return privateMessage('目前無法讀取日記，請稍後再試。', true);
+  }
+}
+
+function readDaysPageTarget(data: unknown): EntryDateCursor | null {
+  if (!isRecord(data) || data.component_type !== 2 || typeof data.custom_id !== 'string') return null;
+  const parts = /^browse:(older|newer):(\d{4}-\d{2}-\d{2})$/.exec(data.custom_id);
+  const direction = parts?.[1];
+  const entryDate = parts?.[2];
+  if ((direction === 'older' || direction === 'newer') && entryDate) return { direction, entryDate };
+  return null;
+}
+
+async function handleDaysPage(
+  interaction: Record<string, unknown>,
+  bindings: VerifiedBindings,
+  cursor: EntryDateCursor,
+): Promise<InteractionResult> {
+  if (!isOwner(interaction, bindings)) {
+    return { status: 200, response: privateMessage('無法使用此指令') };
+  }
+  return { status: 200, response: await listDays(bindings, cursor, true) };
+}
+
 function readRetryTarget(data: unknown): RetryTarget | null {
   if (!isRecord(data) || data.component_type !== 2 || typeof data.custom_id !== 'string') return null;
   const parts = /^retry:(entry|submission):([^:]+)$/.exec(data.custom_id);
@@ -206,6 +364,37 @@ function handleRetry(interaction: Record<string, unknown>, bindings: VerifiedBin
     return { status: 200, response: privateMessage('無法重試顯示，請確認目前環境的日記資料庫、頻道、閱讀者與 Bot 設定後再試。') };
   }
   return { status: 202, capture: () => retryRecord(db, scope(bindings), target, { id, token }, channel) };
+}
+
+async function handleComponent(
+  interaction: Record<string, unknown>,
+  bindings: VerifiedBindings,
+): Promise<InteractionResult> {
+  if (readRetryTarget(interaction.data) !== null) {
+    return handleRetry(interaction, bindings);
+  }
+  const data = interaction.data;
+  if (isRecord(data) && typeof data.custom_id === 'string') {
+    const target = /^read:(older|newer):(\d{4}-\d{2}-\d{2}):([\da-f-]{36})$/.exec(data.custom_id);
+    if (target || data.custom_id === 'browse:open') {
+      if (!isOwner(interaction, bindings)) {
+        return { status: 200, response: privateMessage('無法使用此指令') };
+      }
+      if (target && data.component_type === 2) {
+        const direction = target[1] === 'older' ? 'older' : 'newer';
+        return { status: 200, response: await readDiary(bindings, target[2], { direction, id: target[3]! }) };
+      }
+      if (!target && data.component_type === 3 && Array.isArray(data.values) && data.values.length === 1) {
+        return { status: 200, response: await readDiary(bindings, data.values[0]) };
+      }
+      return invalidInteraction;
+    }
+  }
+  const cursor = readDaysPageTarget(interaction.data);
+  if (cursor !== null) {
+    return handleDaysPage(interaction, bindings, cursor);
+  }
+  return invalidInteraction;
 }
 
 function handleRecordSubmission(
@@ -303,7 +492,7 @@ export async function receiveDiscordInteraction(
     return handleRecordSubmission(interaction, bindings, receivedAt);
   }
   if (interaction.type === InteractionType.MESSAGE_COMPONENT) {
-    return handleRetry(interaction, bindings);
+    return handleComponent(interaction, bindings);
   }
 
   if (
@@ -329,6 +518,17 @@ export async function receiveDiscordInteraction(
       return { status: 200, response: privateMessage('日記功能尚未設定，請確認日記頻道、閱讀者與 Bot 設定後再執行 /record。') };
     }
     return { status: 200, response: recordForm(interaction.id) };
+  }
+
+  if (interaction.data.type === 1 && interaction.data.name === 'read') {
+    const options = interaction.data.options;
+    const option = Array.isArray(options) && options.length === 1 ? options[0] : undefined;
+    const date = isRecord(option) && option.name === 'date' && option.type === 3 ? option.value : undefined;
+    return { status: 200, response: await readDiary(bindings, date) };
+  }
+
+  if (interaction.data.type === 1 && interaction.data.name === 'browse') {
+    return { status: 200, response: await listDays(bindings) };
   }
 
   return { status: 200, response: commandResponse(interaction.data) };

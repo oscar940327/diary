@@ -127,3 +127,118 @@ export async function findEntryById(db: D1Database, scope: EntryScope, id: strin
     WHERE id = ? AND application_id = ? AND guild_id = ? AND owner_id = ?
   `).bind(id, scope.applicationId, scope.guildId, scope.ownerId).first<Entry>();
 }
+
+
+export async function listEntriesByDate(db: D1Database, scope: EntryScope, entryDate: string): Promise<Entry[]> {
+
+  const { results } = await db.prepare(`
+    SELECT ${entryColumns} FROM entries
+    WHERE application_id = ? AND owner_id = ? AND guild_id = ? AND entry_date = ?
+    ORDER BY createdAt DESC, id ASC
+  `).bind(scope.applicationId, scope.ownerId, scope.guildId, entryDate).all<Entry>();
+
+  return results
+}
+
+export async function entryLinks(db: D1Database, entryId: string, guildId: string) {
+  const { results } = await db.prepare(`
+    SELECT channel_id AS channel, message_id AS message FROM entry_messages
+    WHERE entry_id = ? AND status = 'sent' ORDER BY position
+  `).bind(entryId).all<{ channel: string; message: string }>();
+  return results.map(({ channel, message }) =>
+    'https://discord.com/channels/' + guildId + '/' + channel + '/' + message);
+}
+
+export type EntryCursor = { id: string; direction: 'older' | 'newer' };
+
+export async function readEntryPage(db: D1Database, scope: EntryScope, date: string, cursor?: EntryCursor) {
+  // 每次以目前 Entry 的識別重新定位，新增資料只會改變顯示的排名。
+  const target = cursor ? '(SELECT rank FROM ranked WHERE id = ?) + ?' : '1';
+  const query = db.prepare(`
+    WITH ranked AS (
+      SELECT id, created_at AS createdAt,
+        ROW_NUMBER() OVER (ORDER BY created_at ASC, id ASC) AS rank,
+        COUNT(*) OVER () AS total
+      FROM entries
+      WHERE application_id = ? AND owner_id = ? AND guild_id = ? AND entry_date = ?
+    )
+    SELECT ranked.*, entries.original_content AS originalContent
+    FROM ranked JOIN entries ON entries.id = ranked.id WHERE rank = ${target}
+  `);
+  const args = [scope.applicationId, scope.ownerId, scope.guildId, date];
+  if (cursor) args.push(cursor.id, cursor.direction === 'newer' ? '1' : '-1');
+  return query.bind(...args).first<Pick<Entry, 'id' | 'originalContent' | 'createdAt'> & {
+    rank: number; total: number;
+  }>();
+}
+
+export type EntryDateCursor = {
+  entryDate: string;
+  direction: 'older' | 'newer';
+};
+
+export type EntryDateSummary = {
+  entryDate: string;
+  entryCount: number;
+  snippet: string;
+};
+
+export type EntryDatePage = {
+  dates: EntryDateSummary[];
+  hasOlder: boolean;
+  hasNewer: boolean;
+};
+
+const entryDatePageSize = 10;
+
+export async function listEntryDateSummaries(
+  db: D1Database,
+  scope: EntryScope,
+  cursor?: EntryDateCursor,
+): Promise<EntryDatePage> {
+  const cursorFilter = cursor === undefined
+    ? ''
+    : cursor.direction === 'older'
+      ? 'AND entry_date < ?'
+      : 'AND entry_date > ?';
+  const order = cursor?.direction === 'newer' ? 'ASC' : 'DESC';
+  const statement = db.prepare(`
+    WITH dates AS (
+      SELECT entry_date, COUNT(*) AS entryCount
+      FROM entries
+      WHERE application_id = ? AND owner_id = ? AND guild_id = ?
+        ${cursorFilter}
+      GROUP BY entry_date
+      ORDER BY entry_date ${order}
+      LIMIT ?
+    )
+    SELECT entry_date AS entryDate, entryCount, COUNT(*) OVER () AS pageCount,
+      (
+        SELECT substr(latest.original_content, 1, 80)
+        FROM entries AS latest
+        WHERE latest.application_id = ? AND latest.owner_id = ? AND latest.guild_id = ?
+          AND latest.entry_date = dates.entry_date
+        ORDER BY latest.created_at DESC, latest.id ASC
+        LIMIT 1
+      ) AS snippet
+    FROM dates
+    ORDER BY entry_date ${order}
+    LIMIT ?
+  `);
+  const ids = [scope.applicationId, scope.ownerId, scope.guildId];
+  const { results } = await statement.bind(
+    ...ids, ...(cursor ? [cursor.entryDate] : []), entryDatePageSize + 1, ...ids, entryDatePageSize,
+  ).all<EntryDateSummary & { pageCount: number }>();
+
+  const hasAnotherPage = (results[0]?.pageCount ?? 0) > entryDatePageSize;
+  const pageRows = results;
+  if (cursor?.direction === 'newer') {
+    pageRows.reverse();
+  }
+
+  return {
+    dates: pageRows.map(({ entryDate, entryCount, snippet }) => ({ entryDate, entryCount, snippet })),
+    hasOlder: cursor?.direction === 'newer' || hasAnotherPage,
+    hasNewer: cursor?.direction === 'older' || (cursor?.direction === 'newer' && hasAnotherPage),
+  };
+}

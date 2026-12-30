@@ -23,10 +23,13 @@ describe('Owner-only Discord commands', () => {
   }
 
   // 直接呼叫 Worker 入口，不連線 Discord。
-  async function send(interaction: unknown) {
+  async function send(
+    interaction: unknown,
+    bindings: typeof discord.bindings & { DB?: D1Database } = discord.bindings,
+  ) {
     return worker.fetch(
       await discord.signedRequest(JSON.stringify(interaction)),
-      discord.bindings,
+      bindings,
     );
   }
 
@@ -44,6 +47,24 @@ describe('Owner-only Discord commands', () => {
       });
     },
   );
+
+  it('denies an unauthorized /browse request before touching D1', async () => {
+    const prepare = vi.fn(() => {
+      throw new Error('D1 must not be queried for an unauthorized user');
+    });
+    const db = { prepare } as unknown as D1Database;
+    const response = await send(command({
+      member: { user: { id: '789012345678901234' } },
+      data: { id: '456789012345678902', name: 'browse', type: 1 },
+    }), { ...discord.bindings, DB: db });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      type: 4,
+      data: { content: '無法使用此指令', flags: 64 },
+    });
+    expect(prepare).not.toHaveBeenCalled();
+  });
 
   // 管理員權限、假冒參數或不完整身分都不能繞過帳號與伺服器核對。
   it.each([

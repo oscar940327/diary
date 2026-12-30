@@ -39,7 +39,7 @@ export function validateRecordInput(
   return { ok: true, originalContent, requestedDate, entryDate: requestedDate ?? today };
 }
 
-function isCalendarDate(value: string): boolean {
+export function isCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000-')) return false;
 
   // 使用明確的 UTC 格式，再比對原日期以拒絕自動進位的無效日期。

@@ -17,9 +17,12 @@ describe('Diary local environment preflight', () => {
       mkdirSync(target, { recursive: true });
       for (const file of ['wrangler.jsonc', '.dev.vars.example']) {
         const contents = readFileSync(`environments/${environment}/${file}`, 'utf8');
-        writeFileSync(join(target, file), file === 'wrangler.jsonc' && environment === 'test'
+        const fixtureId = environment === 'test'
+          ? '00000000-0000-0000-0000-000000000002'
+          : '00000000-0000-0000-0000-000000000003';
+        writeFileSync(join(target, file), file === 'wrangler.jsonc'
           ? contents.replace(/("database_id": ")[^"]+/, (_match, prefix: string) =>
-            `${prefix}00000000-0000-0000-0000-000000000002`)
+            prefix + fixtureId)
           : contents);
       }
       const variables = readFileSync(join(target, '.dev.vars.example'), 'utf8')

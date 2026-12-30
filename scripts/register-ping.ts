@@ -1,7 +1,7 @@
 import packageInfo from '../package.json' with { type: 'json' };
 
 type Environment = 'test' | 'production';
-type Command = 'ping' | 'record';
+type Command = 'ping' | 'record' | 'browse' | 'read';
 type RegistrationSummary = {
   environment: Environment;
   applicationId: string;
@@ -19,7 +19,7 @@ function parseArguments(args: string[]): { environment: Environment; command: Co
   let command: Command | undefined;
   let dryRun = false;
   const argumentError = () => new RegistrationError(
-    '參數無效：請指定 --env test 或 --env production，可加 --command ping 或 record 及 --dry-run。',
+    '參數無效：請指定 --env test 或 --env production，可加 --command ping、record 、browse 或 read 及 --dry-run。',
   );
 
   for (let index = 0; index < args.length; index++) {
@@ -29,7 +29,7 @@ function parseArguments(args: string[]): { environment: Environment; command: Co
       environment = value;
     } else if (args[index] === '--command' && command === undefined) {
       const value = args[++index];
-      if (value !== 'ping' && value !== 'record') throw argumentError();
+      if (value !== 'ping' && value !== 'record' && value !== 'browse' && value !== 'read') throw argumentError();
       command = value;
     } else if (args[index] === '--dry-run' && !dryRun) {
       dryRun = true;
@@ -83,7 +83,18 @@ export async function runRegistration(
           Authorization: `Bot ${token}`, 'Content-Type': 'application/json',
           'User-Agent': `DiscordBot (https://github.com/oscar940327/diary, ${packageInfo.version})`,
         },
-        body: JSON.stringify({ name: command, type: 1, description: command === 'record' ? '記錄一筆私人日記' : '確認 Diary 後端連通' }),
+        body: JSON.stringify({
+          name: command,
+          type: 1,
+          description: command === 'record'
+            ? '記錄一筆私人日記'
+            : command === 'browse'
+              ? '瀏覽日記日期'
+              : command === 'read' ? '閱讀指定日期的日記' : '確認 Diary 後端連通',
+          ...(command === 'read' ? {
+            options: [{ type: 3, name: 'date', description: '日記日期 YYYY-MM-DD', required: true }],
+          } : {}),
+        }),
       },
     );
   } catch {
