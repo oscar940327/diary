@@ -24,6 +24,8 @@ Before ending each Diary planning conversation, append a short, dated summary to
 
 ### Development workflow
 
+Always write Git commit messages in English, including the subject and body. This also applies to suggested commit messages and example commands.
+
 Keep single-use logic inline unless extracting a function makes the flow easier to read. Favor reading from top to bottom.
 
 Implement each change on a dedicated branch based on `main`, such as `change/<change-name>`. Create or switch to that branch before writing implementation code. Leave changes unstaged for the user to review. Only stage, commit, push, or create or update a pull request when the user explicitly requests that specific action. Completing a stage or change does not authorize any of these actions. Preserve unrelated worktree changes.
