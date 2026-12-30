@@ -52,7 +52,7 @@
 - 下次開發開始時，提醒使用者可以選用 `guide-me` 逐步實作，是否啟用由使用者決定。入口見 [AGENTS.md](AGENTS.md)。
 - `browse-diary-by-date` 已部署並歸檔。用 `/browse` 選日期或 `/read` 指定日期後，先讀當天最早一篇。見[日期瀏覽規格](openspec/specs/diary-date-browsing/spec.md)與[驗收結果及未測案例](openspec/changes/archive/2026-12-31-browse-diary-by-date/tasks.md)。
 
-- `capture-diary-entry` runtime 已隨 PR #5 進入 main；歸檔與規格同步的 PR #6 尚待合併且僅含文件。其他功能提案仍在 `openspec/changes/`。
+- PR #6（日記記錄歸檔與規格同步）及 PR #7（日期瀏覽）均已合併至 `main`。本輪留在 `main` 討論並記錄想法，下一個實作主題尚待決定。
 - 操作見 [Discord Bot 文件](docs/operations/discord-bot.md)，歷史與最新補記見 [討論索引](docs/discussions/README.md)。
 
 ## 討論文件維護

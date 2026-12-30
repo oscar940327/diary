@@ -24,9 +24,11 @@ Before ending each Diary planning conversation, append a short, dated summary to
 
 ### Development workflow
 
+Keep single-use logic inline unless extracting a function makes the flow easier to read. Favor reading from top to bottom.
+
 Implement each change on a dedicated branch based on `main`, such as `change/<change-name>`. Create or switch to that branch before writing implementation code. Leave changes unstaged for the user to review. Only stage, commit, push, or create or update a pull request when the user explicitly requests that specific action. Completing a stage or change does not authorize any of these actions. Preserve unrelated worktree changes.
 
-Follow the OpenSpec workflow in `docs/agents/development-workflow.md`. During apply, execute only the stages the user selected, use TDD for behavior changes, mark only verified tasks complete, and stop at the requested boundary. If no stage range was specified, clarify the range before implementation. Respect stage dependencies; do not silently include unselected stages. Run independent code review in a new session at the change's review stage before deployment acceptance. Existing authorization applies; do not ask again for already authorized actions.
+Follow the OpenSpec workflow in `docs/agents/development-workflow.md`. During apply, execute only the stages the user selected, use TDD only when failure threatens core features or important data, reuse existing coverage when sufficient, mark only verified tasks complete, and stop at the requested boundary. If no stage range was specified, clarify the range before implementation. Respect stage dependencies; do not silently include unselected stages. Run independent code review in a new session at the change's review stage before deployment acceptance. Existing authorization applies; do not ask again for already authorized actions.
 
 Follow the [review and stage reporting rules](docs/agents/development-workflow.md#review-and-acceptance) when reviewing changes, addressing findings, and reporting stage completion.
 
